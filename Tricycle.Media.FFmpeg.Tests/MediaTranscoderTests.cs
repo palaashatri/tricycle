@@ -282,6 +282,34 @@ namespace Tricycle.Media.FFmpeg.Tests
         }
 
         [TestMethod]
+        public void StartDoesNotAssignMaxBitrateOnJobVideoStreamByDefault()
+        {
+            _transcoder.Start(_transcodeJob);
+
+            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as X26xCodec;
+
+            Assert.IsNotNull(codec);
+            Assert.IsNull(codec.MaxBitrate);
+            Assert.IsNull(codec.BufferSize);
+        }
+
+        [TestMethod]
+        public void StartAssignsMaxBitrateOnJobVideoStream()
+        {
+            _videoOutput.Format = VideoFormat.Avc;
+            _videoOutput.Quality = 20;
+            _videoOutput.MaxBitrate = 5000;
+
+            _transcoder.Start(_transcodeJob);
+
+            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as X26xCodec;
+
+            Assert.IsNotNull(codec);
+            Assert.AreEqual("5000k", codec.MaxBitrate);
+            Assert.AreEqual("10000k", codec.BufferSize);
+        }
+
+        [TestMethod]
         public void StartAddsOptionsOnJobVideoCodecForHdr()
         {
             _videoOutput.Format = VideoFormat.Hevc;

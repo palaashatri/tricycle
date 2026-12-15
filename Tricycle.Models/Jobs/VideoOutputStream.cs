@@ -4,6 +4,7 @@ namespace Tricycle.Models.Jobs
     public class VideoOutputStream : TranscodedOutputStream<VideoFormat>
     {
         public decimal Quality { get; set; }
+        public int? MaxBitrate { get; set; }
         public CropParameters CropParameters { get; set; }
         public Dimensions? ScaledDimensions { get; set; }
         public DynamicRange DynamicRange { get; set; }

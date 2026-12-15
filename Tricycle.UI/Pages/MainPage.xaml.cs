@@ -37,6 +37,7 @@ namespace Tricycle.UI.Pages
                 appManager,
                 AppState.IocContainer.GetInstance<IConfigManager<TricycleConfig>>(),
                 AppState.IocContainer.GetInstance<IConfigManager<Dictionary<string, JobTemplate>>>(),
+                AppState.IocContainer.GetInstance<IConfigManager<JobTemplate>>(),
                 AppState.IocContainer.GetInstance<ILanguageService>(),
                 AppState.DefaultDestinationDirectory);
 

@@ -101,6 +101,17 @@
                                     <Label Text="Better" FontSize="Micro" />
                                     <Label Text="Best" FontSize="Micro" />
                                 </FlexLayout>
+                                <FlexLayout AlignItems="Center" Margin="0, 3, 0, 0">
+                                    <Label Text="Limit Bitrate" FontSize="Micro" VerticalOptions="Center" />
+                                    <Switch IsEnabled="{Binding IsVideoConfigEnabled}"
+                                            IsToggled="{Binding IsBitrateLimitChecked}"
+                                            VerticalOptions="Center"
+                                            Margin="8, 0" />
+                                    <local:NumberEntry WidthRequest="70"
+                                                       IsEnabled="{Binding IsBitrateLimitEntryEnabled}"
+                                                       Text="{Binding MaxBitrate}" />
+                                    <Label Text="kbps" FontSize="Micro" VerticalOptions="Center" Margin="5, 0, 0, 0" />
+                                </FlexLayout>
                             </StackLayout>
                             <Label Text="HDR" VerticalOptions="Center" Grid.Column="0" Grid.Row="2" />
                             <Switch IsEnabled="{Binding IsHdrEnabled}"

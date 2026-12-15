@@ -13,6 +13,14 @@ namespace Tricycle.Media.FFmpeg.Models.Jobs
         [ArgumentOrder(1)]
         public decimal Crf { get; set; }
 
+        [Argument("-maxrate")]
+        [ArgumentOrder(1)]
+        public string MaxBitrate { get; set; }
+
+        [Argument("-bufsize")]
+        [ArgumentOrder(1)]
+        public string BufferSize { get; set; }
+
         public X26xCodec()
         {
 

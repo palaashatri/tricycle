@@ -50,6 +50,7 @@ namespace Tricycle.UI.ViewModels
         readonly IAppManager _appManager;
         readonly IConfigManager<TricycleConfig> _configManager;
         readonly IConfigManager<Dictionary<string, JobTemplate>> _templateManager;
+        readonly IConfigManager<JobTemplate> _lastUsedSettingsManager;
         readonly ILanguageService _languageService;
         readonly string _defaultDestinationDirectory;
 
@@ -65,6 +66,8 @@ namespace Tricycle.UI.ViewModels
         double _qualityMax = 1;
         double _quality = 0.5;
         int _qualityStepCount = DEFAULT_STEP_COUNT;
+        bool _isBitrateLimitChecked;
+        string _maxBitrate = "5000";
         bool _isHdrEnabled;
         bool _isHdrChecked;
         IList<ListItem> _sizeOptions;
@@ -111,6 +114,7 @@ namespace Tricycle.UI.ViewModels
         bool _isSourceSelectionEnabled = true;
         bool _isDestinationSelectionEnabled = false;
         bool _isStartEnabled = false;
+        bool _hasRestoredLastUsedSettings = false;
 
         #endregion
 
@@ -127,6 +131,7 @@ namespace Tricycle.UI.ViewModels
                              IAppManager appManager,
                              IConfigManager<TricycleConfig> configManager,
                              IConfigManager<Dictionary<string, JobTemplate>> templateManager,
+                             IConfigManager<JobTemplate> lastUsedSettingsManager,
                              ILanguageService languageService,
                              string defaultDestinationDirectory)
         {
@@ -142,6 +147,7 @@ namespace Tricycle.UI.ViewModels
             _configManager = configManager;
             _tricycleConfig = configManager.Config;
             _templateManager = templateManager;
+            _lastUsedSettingsManager = lastUsedSettingsManager;
             _languageService = languageService;
             _defaultDestinationDirectory = defaultDestinationDirectory;
 
@@ -217,6 +223,7 @@ namespace Tricycle.UI.ViewModels
                 RaisePropertyChanged(nameof(IsHdrEnabled));
                 RaisePropertyChanged(nameof(IsAutocropEnabled));
                 RaisePropertyChanged(nameof(IsForcedSubtitlesEnabled));
+                RaisePropertyChanged(nameof(IsBitrateLimitEntryEnabled));
             }
         }
 
@@ -264,6 +271,24 @@ namespace Tricycle.UI.ViewModels
         {
             get { return _qualityStepCount; }
             set { SetProperty(ref _qualityStepCount, value); }
+        }
+
+        public bool IsBitrateLimitChecked
+        {
+            get { return _isBitrateLimitChecked; }
+            set
+            {
+                SetProperty(ref _isBitrateLimitChecked, value);
+                RaisePropertyChanged(nameof(IsBitrateLimitEntryEnabled));
+            }
+        }
+
+        public bool IsBitrateLimitEntryEnabled => _isBitrateLimitChecked && _isVideoConfigEnabled;
+
+        public string MaxBitrate
+        {
+            get { return _maxBitrate; }
+            set { SetProperty(ref _maxBitrate, value); }
         }
 
         public bool IsHdrEnabled
@@ -794,6 +819,8 @@ namespace Tricycle.UI.ViewModels
                 EnableControls(true);
 
                 _isStartEnabled = _videoFormatOptions?.Any() == true;
+
+                RestoreLastUsedSettings();
             }
             else
             {
@@ -1367,6 +1394,7 @@ namespace Tricycle.UI.ViewModels
                 ((Command)PreviewCommand).ChangeCanExecute();
 
                 success = true;
+                SaveLastUsedSettings();
             }
             catch (ArgumentException ex)
             {
@@ -1555,6 +1583,7 @@ namespace Tricycle.UI.ViewModels
                 SourceStreamIndex = _primaryVideoStream.Index,
                 Format = format,
                 Quality = CalculateQuality(codec, (decimal)Quality),
+                MaxBitrate = GetMaxBitrate(),
                 CropParameters = cropParameters,
                 ScaledDimensions = GetScaledDimensions(cropParameters, divisor),
                 DynamicRange = IsHdrChecked ? DynamicRange.High : DynamicRange.Standard,
@@ -1564,6 +1593,18 @@ namespace Tricycle.UI.ViewModels
                 Tonemap = IsSourceHdr && !IsHdrChecked,
                 Tag = codec?.Tag
             };
+        }
+
+        int? GetMaxBitrate()
+        {
+            if (IsBitrateLimitChecked &&
+                int.TryParse(MaxBitrate, out var result) &&
+                (result > 0))
+            {
+                return result;
+            }
+
+            return null;
         }
 
         decimal CalculateQuality(VideoCodec codec, decimal quality)
@@ -1789,6 +1830,77 @@ namespace Tricycle.UI.ViewModels
                 AudioUtility.GetChannelCount(outputStream.Mixdown ?? AudioMixdown.Mono) == sourceStream.ChannelCount;
         }
 
+        void RestoreLastUsedSettings()
+        {
+            if (_hasRestoredLastUsedSettings)
+            {
+                return;
+            }
+
+            _hasRestoredLastUsedSettings = true;
+
+            var settings = _lastUsedSettingsManager?.Config;
+
+            if (settings?.Video == null)
+            {
+                return;
+            }
+
+            try
+            {
+                ApplyTemplate(settings);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"Failed to restore the last-used settings: {ex.Message}");
+                Debug.WriteLine(ex.StackTrace);
+            }
+        }
+
+        void SaveLastUsedSettings()
+        {
+            if ((_sourceInfo == null) || (_primaryVideoStream == null) || (_lastUsedSettingsManager == null))
+            {
+                return;
+            }
+
+            try
+            {
+                _lastUsedSettingsManager.Config = GetLastUsedSettings();
+                _lastUsedSettingsManager.Save();
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"Failed to save the last-used settings: {ex.Message}");
+                Debug.WriteLine(ex.StackTrace);
+            }
+        }
+
+        JobTemplate GetLastUsedSettings()
+        {
+            return new JobTemplate()
+            {
+                Format = (ContainerFormat)SelectedContainerFormat.Value,
+                Video = GetVideoTemplate(),
+                Subtitles = GetSubtitleTemplate(),
+                AudioTracks = GetAudioTemplates()
+            };
+        }
+
+        SubtitleTemplate GetSubtitleTemplate()
+        {
+            if ((SelectedSubtitle == null) || (SelectedSubtitle == NONE_OPTION))
+            {
+                return new SubtitleTemplate();
+            }
+
+            return new SubtitleTemplate()
+            {
+                ForcedOnly = IsForcedSubtitlesChecked,
+                Language = (SelectedSubtitle.Value as StreamInfo)?.Language
+            };
+        }
+
         void SaveTemplate(string name)
         {
             var template = new JobTemplate()
@@ -1839,6 +1951,7 @@ namespace Tricycle.UI.ViewModels
                              }
                              : null,
                 Quality = CalculateQuality(codec, (decimal)Quality),
+                MaxBitrate = GetMaxBitrate(),
                 SizePreset = SelectedSize != ORIGINAL_OPTION ? SelectedSize?.ToString() : null
             };
         }
@@ -1912,6 +2025,16 @@ namespace Tricycle.UI.ViewModels
                 return;
             }
 
+            ApplyTemplate(template);
+        }
+
+        void ApplyTemplate(JobTemplate template)
+        {
+            if (template == null)
+            {
+                return;
+            }
+
             var containerFormat = ContainerFormatOptions?.FirstOrDefault(f => object.Equals(f.Value, template.Format));
 
             if (containerFormat != null)
@@ -1946,8 +2069,18 @@ namespace Tricycle.UI.ViewModels
 
         void ApplyTemplate(VideoTemplate video)
         {
-            SelectedVideoFormat = VideoFormatOptions?.FirstOrDefault(f => object.Equals(f.Value, video.Format));
-            Quality = (double)GetQualityPercent(video.Format, video.Quality);
+            var format = VideoFormatOptions?.FirstOrDefault(f => object.Equals(f.Value, video.Format));
+
+            if (format != null)
+            {
+                SelectedVideoFormat = format;
+            }
+
+            var selectedFormat = SelectedVideoFormat != null ? (VideoFormat)SelectedVideoFormat.Value : video.Format;
+
+            Quality = Math.Min(1, Math.Max(0, (double)GetQualityPercent(selectedFormat, video.Quality)));
+            IsBitrateLimitChecked = video.MaxBitrate.HasValue;
+            MaxBitrate = video.MaxBitrate?.ToString() ?? MaxBitrate;
             IsHdrChecked = video.Hdr && IsHdrSupported(SelectedVideoFormat, _primaryVideoStream);
             SelectedSize = GetClosestSize(video.SizePreset);
 
@@ -2307,6 +2440,8 @@ namespace Tricycle.UI.ViewModels
         {
             if (IsPageVisible && (!_isRunning || ConfirmStopTranscode()))
             {
+                SaveLastUsedSettings();
+
                 // This raises the event outside of the current closing call stack
                 _device.StartTimer(TimeSpan.FromTicks(1), () =>
                 {

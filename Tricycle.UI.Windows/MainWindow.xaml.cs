@@ -254,6 +254,7 @@ namespace Tricycle.UI.Windows
             const string FFMPEG_CONFIG_NAME = "ffmpeg.json";
             const string TRICYCLE_CONFIG_NAME = "tricycle.json";
             const string TEMPLATE_CONFIG_NAME = "templates.json";
+            const string LAST_USED_CONFIG_NAME = "last-used.json";
 
             var asm = Assembly.GetExecutingAssembly();
 
@@ -285,10 +286,17 @@ namespace Tricycle.UI.Windows
                     jsonSerializer,
                     Path.Combine(defaultConfigPath, TEMPLATE_CONFIG_NAME),
                     Path.Combine(userConfigPath, TEMPLATE_CONFIG_NAME));
+            var lastUsedSettingsManager =
+                new FileConfigManager<JobTemplate>(
+                    fileSystem,
+                    jsonSerializer,
+                    Path.Combine(defaultConfigPath, LAST_USED_CONFIG_NAME),
+                    Path.Combine(userConfigPath, LAST_USED_CONFIG_NAME));
 
             ffmpegConfigManager.Load();
             tricycleConfigManager.Load();
             _templateManager.Load();
+            lastUsedSettingsManager.Load();
 
             if (tricycleConfigManager.Config.Trace)
             {
@@ -304,6 +312,7 @@ namespace Tricycle.UI.Windows
                 _.For<IConfigManager<FFmpegConfig>>().Use(ffmpegConfigManager);
                 _.For<IConfigManager<TricycleConfig>>().Use(tricycleConfigManager);
                 _.For<IConfigManager<Dictionary<string, JobTemplate>>>().Use(_templateManager);
+                _.For<IConfigManager<JobTemplate>>().Use(lastUsedSettingsManager);
                 _.For<IFileBrowser>().Use<FileBrowser>();
                 _.For<IFolderBrowser>().Use<FolderBrowser>();
                 _.For<IProcessUtility>().Use(ProcessUtility.Self);

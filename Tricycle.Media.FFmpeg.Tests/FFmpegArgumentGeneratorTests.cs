@@ -125,6 +125,34 @@ namespace Tricycle.Media.FFmpeg.Tests
         }
 
         [TestMethod]
+        public void GenerateArgumentsIncludesBitrateLimitForVideoCodec()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mp4",
+                Streams = new MappedStream[]
+                {
+                    new MappedVideoStream(new StreamInput(0, 0))
+                    {
+                        Codec = new X26xCodec("libx264")
+                        {
+                            Crf = 20,
+                            MaxBitrate = "5000k",
+                            BufferSize = "10000k"
+                        }
+                    }
+                }
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-maxrate 5000k");
+            StringAssert.Contains(actual, "-bufsize 10000k");
+        }
+
+        [TestMethod]
         public void GenerateArgumentsDelimitsArguments()
         {
             var job = new FFmpegJob()

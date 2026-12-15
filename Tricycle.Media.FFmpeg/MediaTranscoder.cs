@@ -232,6 +232,12 @@ namespace Tricycle.Media.FFmpeg
             result.Preset = codec?.Preset;
             result.Crf = outputStream.Quality;
 
+            if (outputStream.MaxBitrate.HasValue && outputStream.MaxBitrate.Value > 0)
+            {
+                result.MaxBitrate = $"{outputStream.MaxBitrate.Value}k";
+                result.BufferSize = $"{(long)outputStream.MaxBitrate.Value * 2}k";
+            }
+
             if (outputStream.DynamicRange == DynamicRange.High)
             {
                 if (outputStream.Format != VideoFormat.Hevc)

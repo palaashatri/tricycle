@@ -53,6 +53,8 @@ namespace Tricycle.UI.Tests
         TricycleConfig _tricycleConfig;
         IConfigManager<Dictionary<string, JobTemplate>> _templateManager;
         JobTemplate _template;
+        IConfigManager<JobTemplate> _lastUsedSettingsManager;
+        JobTemplate _lastUsedSettings;
         ILanguageService _languageService;
         string _defaultDestinationDirectory;
         TranscodeJob _transcodeJob;
@@ -82,6 +84,9 @@ namespace Tricycle.UI.Tests
             _tricycleConfigManager = Substitute.For<IConfigManager<TricycleConfig>>();
             _tricycleConfigManager.Config = _tricycleConfig;
             _templateManager = Substitute.For<IConfigManager<Dictionary<string, JobTemplate>>>();
+            _lastUsedSettings = new JobTemplate();
+            _lastUsedSettingsManager = Substitute.For<IConfigManager<JobTemplate>>();
+            _lastUsedSettingsManager.Config = _lastUsedSettings;
             _languageService = Substitute.For<ILanguageService>();
             _defaultDestinationDirectory = Path.Combine("Users", "fred", "Movies");
             _viewModel = new MainViewModel(_fileBrowser,
@@ -95,6 +100,7 @@ namespace Tricycle.UI.Tests
                                            _appManager,
                                            _tricycleConfigManager,
                                            _templateManager,
+                                           _lastUsedSettingsManager,
                                            _languageService,
                                            _defaultDestinationDirectory)
             {
@@ -5007,6 +5013,323 @@ namespace Tricycle.UI.Tests
             _tricycleConfigManager.ConfigChanged += Raise.Event<Action<TricycleConfig>>(_tricycleConfig);
 
             _cropDetector.Received().Detect(_mediaInfo);
+        }
+
+        [TestMethod]
+        public void EnablesBitrateEntryWhenLimitIsChecked()
+        {
+            SelectSource();
+            _viewModel.IsBitrateLimitChecked = true;
+
+            Assert.IsTrue(_viewModel.IsBitrateLimitEntryEnabled);
+        }
+
+        [TestMethod]
+        public void DisablesBitrateEntryWhenLimitIsUnchecked()
+        {
+            SelectSource();
+            _viewModel.IsBitrateLimitChecked = false;
+
+            Assert.IsFalse(_viewModel.IsBitrateLimitEntryEnabled);
+        }
+
+        [TestMethod]
+        public void SetsVideoMaxBitrateForJobWhenLimitIsChecked()
+        {
+            SelectSource();
+            _viewModel.IsBitrateLimitChecked = true;
+            _viewModel.MaxBitrate = "4000";
+            Start();
+
+            var videoOutput = _transcodeJob?.Streams?.FirstOrDefault() as VideoOutputStream;
+
+            Assert.AreEqual(4000, videoOutput?.MaxBitrate);
+        }
+
+        [TestMethod]
+        public void DoesNotSetVideoMaxBitrateForJobWhenLimitIsUnchecked()
+        {
+            SelectSource();
+            _viewModel.IsBitrateLimitChecked = false;
+            _viewModel.MaxBitrate = "4000";
+            Start();
+
+            var videoOutput = _transcodeJob?.Streams?.FirstOrDefault() as VideoOutputStream;
+
+            Assert.IsNull(videoOutput?.MaxBitrate);
+        }
+
+        [TestMethod]
+        public void DoesNotSetVideoMaxBitrateForJobWhenLimitIsInvalid()
+        {
+            SelectSource();
+            _viewModel.IsBitrateLimitChecked = true;
+            _viewModel.MaxBitrate = "0";
+            Start();
+
+            var videoOutput = _transcodeJob?.Streams?.FirstOrDefault() as VideoOutputStream;
+
+            Assert.IsNull(videoOutput?.MaxBitrate);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedVideoFormat()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    Format = VideoFormat.Hevc
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual(new ListItem(VideoFormat.Hevc), _viewModel.SelectedVideoFormat);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedQuality()
+        {
+            _tricycleConfig.Video.Codecs[VideoFormat.Avc] = new VideoCodec()
+            {
+                QualityRange = new Range<decimal>(22, 18)
+            };
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    Format = VideoFormat.Avc,
+                    Quality = 19
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual(0.75, _viewModel.Quality);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedContainerFormat()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Format = ContainerFormat.Mkv,
+                Video = new VideoTemplate()
+            };
+            SelectSource();
+
+            Assert.AreEqual(new ListItem(ContainerFormat.Mkv), _viewModel.SelectedContainerFormat);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedBitrateLimit()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    MaxBitrate = 3000
+                }
+            };
+            SelectSource();
+
+            Assert.IsTrue(_viewModel.IsBitrateLimitChecked);
+            Assert.AreEqual("3000", _viewModel.MaxBitrate);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedDenoise()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    Denoise = true
+                }
+            };
+            SelectSource();
+
+            Assert.IsTrue(_viewModel.IsDenoiseChecked);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedSizePreset()
+        {
+            var size = new Dimensions(1280, 720);
+
+            _videoStream.Dimensions = new Dimensions(1920, 1080);
+            _videoStream.StorageDimensions = _videoStream.Dimensions;
+            _tricycleConfig.Video.SizePresets = new Dictionary<string, Dimensions>()
+            {
+                { "720p", size }
+            };
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    SizePreset = "720p"
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual(new ListItem(size), _viewModel.SelectedSize);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedSubtitle()
+        {
+            var subtitle = new SubtitleStreamInfo()
+            {
+                Index = 2,
+                Language = "eng"
+            };
+
+            _mediaInfo.Streams = new StreamInfo[]
+            {
+                _videoStream,
+                subtitle
+            };
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate(),
+                Subtitles = new SubtitleTemplate()
+                {
+                    Language = subtitle.Language
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual(new ListItem(subtitle), _viewModel.SelectedSubtitle);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedAudioTrack()
+        {
+            var stream = new AudioStreamInfo()
+            {
+                Index = 1,
+                Language = "eng",
+                FormatName = "ac-3",
+                ChannelCount = 2
+            };
+
+            _tricycleConfig.Audio.Codecs = new Dictionary<AudioFormat, AudioCodec>()
+            {
+                {
+                    AudioFormat.Aac,
+                    new AudioCodec()
+                    {
+                        Presets = new AudioPreset[]
+                        {
+                            new AudioPreset() { Mixdown = AudioMixdown.Stereo }
+                        }
+                    }
+                }
+            };
+            _mediaInfo.Streams = new StreamInfo[]
+            {
+                _videoStream,
+                stream
+            };
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate(),
+                AudioTracks = new AudioTemplate[]
+                {
+                    new AudioTemplate()
+                    {
+                        Language = stream.Language,
+                        RelativeIndex = 0,
+                        Format = AudioFormat.Aac,
+                        Mixdown = AudioMixdown.Stereo
+                    }
+                }
+            };
+            SelectSource();
+
+            var output = _viewModel.AudioOutputs?.FirstOrDefault();
+
+            Assert.AreEqual(new ListItem(stream), output?.SelectedTrack);
+            Assert.AreEqual(new ListItem(AudioFormat.Aac), output?.SelectedFormat);
+            Assert.AreEqual(new ListItem(AudioMixdown.Stereo), output?.SelectedMixdown);
+        }
+
+        [TestMethod]
+        public void FallsBackToDefaultVideoFormatWhenLastUsedFormatIsUnavailable()
+        {
+            _tricycleConfig.Video.Codecs = new Dictionary<VideoFormat, VideoCodec>()
+            {
+                { VideoFormat.Avc, new VideoCodec() }
+            };
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    Format = VideoFormat.Hevc
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual(new ListItem(VideoFormat.Avc), _viewModel.SelectedVideoFormat);
+        }
+
+        [TestMethod]
+        public void FallsBackToDefaultSizeWhenLastUsedSizePresetIsUnavailable()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate()
+                {
+                    SizePreset = "does-not-exist"
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual("Same as source", _viewModel.SelectedSize?.Name);
+        }
+
+        [TestMethod]
+        public void FallsBackToNoneWhenLastUsedSubtitleIsUnavailable()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Video = new VideoTemplate(),
+                Subtitles = new SubtitleTemplate()
+                {
+                    Language = "spa"
+                }
+            };
+            SelectSource();
+
+            Assert.AreEqual("None", _viewModel.SelectedSubtitle?.Name);
+        }
+
+        [TestMethod]
+        public void SavesLastUsedSettingsWhenTranscodeStarts()
+        {
+            SelectSource();
+            _viewModel.IsBitrateLimitChecked = true;
+            _viewModel.MaxBitrate = "2500";
+            Start();
+
+            _lastUsedSettingsManager.Received().Save();
+            Assert.AreEqual(2500, _lastUsedSettingsManager.Config?.Video?.MaxBitrate);
+        }
+
+        [TestMethod]
+        public void SavesLastUsedSettingsWhenAppQuits()
+        {
+            SelectSource();
+            _appManager.Quitting += Raise.Event<Action>();
+
+            _lastUsedSettingsManager.Received().Save();
+        }
+
+        [TestMethod]
+        public void DoesNotSaveLastUsedSettingsWhenAppQuitsWithoutSource()
+        {
+            _appManager.Quitting += Raise.Event<Action>();
+
+            _lastUsedSettingsManager.DidNotReceive().Save();
         }
 
         #endregion
