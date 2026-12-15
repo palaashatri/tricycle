@@ -18,6 +18,7 @@ using Tricycle.Models.Config;
 using Tricycle.Models.Jobs;
 using Tricycle.Models.Media;
 using Tricycle.Models.Templates;
+using Tricycle.UI.Localization;
 using Tricycle.UI.Models;
 using Tricycle.Utilities;
 using Xamarin.Forms;
@@ -32,8 +33,8 @@ namespace Tricycle.UI.ViewModels
         const string DEFAULT_EXTENSION = "mp4";
         const string PLAY_IMAGE = "Images/play.png";
         const string STOP_IMAGE = "Images/stop.png";
-        static readonly ListItem ORIGINAL_OPTION = new ListItem("Same as source", Guid.NewGuid());
-        static readonly ListItem NONE_OPTION = new ListItem("None", Guid.NewGuid());
+        readonly ListItem _originalOption = new ListItem(Strings.Get("SameAsSource"), Guid.NewGuid());
+        readonly ListItem _noneOption = new ListItem(Strings.Get("None"), Guid.NewGuid());
 
         #endregion
 
@@ -422,7 +423,7 @@ namespace Tricycle.UI.ViewModels
             {
                 SetProperty(ref _selectedSubtitle, value);
 
-                IsForcedSubtitlesEnabled = value != NONE_OPTION;
+                IsForcedSubtitlesEnabled = value != _noneOption;
             }
         }
 
@@ -472,11 +473,9 @@ namespace Tricycle.UI.ViewModels
                 if (HasUnsupportedAudioOutputs(containerFormat))
                 {
                     var formatName = GetContainerFormatName(containerFormat);
-                    var message = $"Whoa... Some of your audio selections are not supported by {formatName} " +
-                                  "and will be removed." + Environment.NewLine + Environment.NewLine +
-                                  "Are you sure you want to change file formats?";
+                    var message = Strings.Format("UnsupportedAudioMessage", formatName, Environment.NewLine);
 
-                    if (_appManager.Confirm("Unsupported Audio", message))
+                    if (_appManager.Confirm(Strings.Get("UnsupportedAudio"), message))
                     {
                         RemoveUnsupportedAudioOutputs(containerFormat);
                     }
@@ -743,7 +742,10 @@ namespace Tricycle.UI.ViewModels
 
         IList<ListItem> GetCropOptions()
         {
-            return Enum.GetValues(typeof(CropOption)).Cast<CropOption>().Select(o => new ListItem(o)).ToArray();
+            return Enum.GetValues(typeof(CropOption))
+                       .Cast<CropOption>()
+                       .Select(o => new ListItem(o == CropOption.Manual ? Strings.Get("Manual") : Strings.Get("Auto"), o))
+                       .ToArray();
         }
 
         void ProcessAudioCodecs(IDictionary<AudioFormat, AudioCodec> codecs)
@@ -795,7 +797,7 @@ namespace Tricycle.UI.ViewModels
 
             _isStartEnabled = false;
             IsSpinnerVisible = true;
-            Status = "Scanning source...";
+            Status = Strings.Get("ScanningSource");
 
             _appManager.RaiseBusy();
             EnableControls(false);
@@ -870,7 +872,9 @@ namespace Tricycle.UI.ViewModels
             }
             else
             {
-                _appManager.Alert("Invalid Source", "The selected file could not be opened.", Severity.Warning);
+                _appManager.Alert(Strings.Get("InvalidSource"),
+                                  Strings.Get("InvalidSourceMessage"),
+                                  Severity.Warning);
 
                 _isSourceSelectionEnabled = true;
                 _isStartEnabled = false;
@@ -975,7 +979,7 @@ namespace Tricycle.UI.ViewModels
                                                    .Select(s => new ListItem(s.Key, s.Value))
                                                    .ToList() ?? new List<ListItem>();
 
-            result.Insert(0, ORIGINAL_OPTION);
+            result.Insert(0, _originalOption);
 
             return result;
         }
@@ -1006,7 +1010,7 @@ namespace Tricycle.UI.ViewModels
                                                           .Select(s => new ListItem(s.Key, s.Value))
                                                           .ToList() ?? new List<ListItem>();
 
-            result.Insert(0, ORIGINAL_OPTION);
+            result.Insert(0, _originalOption);
 
             return result;
         }
@@ -1070,7 +1074,7 @@ namespace Tricycle.UI.ViewModels
                                                          .Select(s => new ListItem(GetSubtitleName(s, i++), s))
                                                          .ToList() ?? new List<ListItem>();
 
-            result.Insert(0, NONE_OPTION);
+            result.Insert(0, _noneOption);
 
             return result;
         }
@@ -1131,7 +1135,7 @@ namespace Tricycle.UI.ViewModels
             {
                 output.TrackOptions = _audioTrackOptions;
 
-                if (output.SelectedTrack != NONE_OPTION)
+                if (output.SelectedTrack != _noneOption)
                 {
                     var stream = (AudioStreamInfo)output.SelectedTrack.Value;
                     var format = (AudioFormat)output.SelectedFormat.Value;
@@ -1162,7 +1166,7 @@ namespace Tricycle.UI.ViewModels
                                                    .Select(s => new ListItem(GetAudioTrackName(s, index++), s))
                                                    .ToList() ?? new List<ListItem>();
 
-            result.Insert(0, NONE_OPTION);
+            result.Insert(0, _noneOption);
 
             return result;
         }
@@ -1373,7 +1377,7 @@ namespace Tricycle.UI.ViewModels
 
             foreach (var output in AudioOutputs)
             {
-                if (output.SelectedTrack == NONE_OPTION)
+                if (output.SelectedTrack == _noneOption)
                 {
                     continue;
                 }
@@ -1400,7 +1404,7 @@ namespace Tricycle.UI.ViewModels
             {
                 var output = AudioOutputs[i];
 
-                if (output.SelectedTrack == NONE_OPTION)
+                if (output.SelectedTrack == _noneOption)
                 {
                     continue;
                 }
@@ -1423,7 +1427,7 @@ namespace Tricycle.UI.ViewModels
         void StartTranscode()
         {
             IsSpinnerVisible = true;
-            Status = "Transcoding...";
+            Status = Strings.Get("Transcoding");
 
             var job = CreateJob();
             bool success = false;
@@ -1461,8 +1465,8 @@ namespace Tricycle.UI.ViewModels
 
             if (!success)
             {
-                _appManager.Alert("Job Error",
-                                  @"Oops! Your job couldn't be started for some reason. ¯\_(ツ)_/¯",
+                _appManager.Alert(Strings.Get("JobError"),
+                                  Strings.Get("JobStartErrorMessage"),
                                   Severity.Error);
                 IsSpinnerVisible = false;
                 Status = string.Empty;
@@ -1471,7 +1475,7 @@ namespace Tricycle.UI.ViewModels
 
         bool ConfirmStopTranscode()
         {
-            if (_appManager.Confirm("Stop Transcode", "Whoa... Are you sure you want to stop and lose your progress?"))
+            if (_appManager.Confirm(Strings.Get("StopTranscode"), Strings.Get("StopTranscodeMessage")))
             {
                 StopTranscode();
                 return true;
@@ -1510,8 +1514,8 @@ namespace Tricycle.UI.ViewModels
 
             if (!success)
             {
-                _appManager.Alert("Job Error",
-                                  @"Oops! Your job couldn't be stopped for some reason. ¯\_(ツ)_/¯",
+                _appManager.Alert(Strings.Get("JobError"),
+                                  Strings.Get("JobStopErrorMessage"),
                                   Severity.Error);
             }
         }
@@ -1688,7 +1692,7 @@ namespace Tricycle.UI.ViewModels
             }
             else
             {
-                if (SelectedAspectRatio != ORIGINAL_OPTION)
+                if (SelectedAspectRatio != _originalOption)
                 {
                     aspectRatio = VideoUtility.GetAspectRatio((Dimensions)SelectedAspectRatio.Value);
                 }
@@ -1713,7 +1717,7 @@ namespace Tricycle.UI.ViewModels
 
         Dimensions? GetScaledDimensions(CropParameters cropParameters, int divisor)
         {
-            if ((SelectedSize == ORIGINAL_OPTION) &&
+            if ((SelectedSize == _originalOption) &&
                 _primaryVideoStream.Dimensions.Equals(_primaryVideoStream.StorageDimensions))
             {
                 return null;
@@ -1730,14 +1734,14 @@ namespace Tricycle.UI.ViewModels
                 sourceDimensions = new Dimensions(width, cropParameters.Size.Height);
             }
 
-            var targetDimensions = SelectedSize == ORIGINAL_OPTION ? sourceDimensions : (Dimensions)SelectedSize.Value;
+            var targetDimensions = SelectedSize == _originalOption ? sourceDimensions : (Dimensions)SelectedSize.Value;
 
             return _transcodeCalculator.CalculateScaledDimensions(sourceDimensions, targetDimensions, divisor);
         }
 
         object GetSubtitles(ContainerFormat containerFormat)
         {
-            if (SelectedSubtitle == NONE_OPTION)
+            if (SelectedSubtitle == _noneOption)
             {
                 return null;
             }
@@ -2038,7 +2042,7 @@ namespace Tricycle.UI.ViewModels
 
         SubtitleTemplate GetSubtitleTemplate()
         {
-            if ((SelectedSubtitle == null) || (SelectedSubtitle == NONE_OPTION))
+            if ((SelectedSubtitle == null) || (SelectedSubtitle == _noneOption))
             {
                 return new SubtitleTemplate();
             }
@@ -2062,7 +2066,7 @@ namespace Tricycle.UI.ViewModels
                 AudioTracks = GetAudioTemplates()
             };
 
-            if (SelectedSubtitle != NONE_OPTION)
+            if (SelectedSubtitle != _noneOption)
             {
                 var subtitleStream = (StreamInfo)SelectedSubtitle.Value;
 
@@ -2088,7 +2092,7 @@ namespace Tricycle.UI.ViewModels
 
             return new VideoTemplate()
             {
-                AspectRatioPreset = SelectedAspectRatio != ORIGINAL_OPTION ? SelectedAspectRatio.ToString() : null,
+                AspectRatioPreset = SelectedAspectRatio != _originalOption ? SelectedAspectRatio.ToString() : null,
                 CropBars = IsAutocropChecked,
                 Denoise = IsDenoiseChecked,
                 Format = format,
@@ -2104,7 +2108,7 @@ namespace Tricycle.UI.ViewModels
                              : null,
                 Quality = CalculateQuality(codec, (decimal)Quality),
                 MaxBitrate = GetMaxBitrate(),
-                SizePreset = SelectedSize != ORIGINAL_OPTION ? SelectedSize?.ToString() : null
+                SizePreset = SelectedSize != _originalOption ? SelectedSize?.ToString() : null
             };
         }
 
@@ -2208,11 +2212,11 @@ namespace Tricycle.UI.ViewModels
                 var subtitles = template.Subtitles;
 
                 SelectedSubtitle = string.IsNullOrEmpty(subtitles.Language)
-                                   ? NONE_OPTION
-                                   : SubtitleOptions?.Where(s => s != NONE_OPTION)
+                                   ? _noneOption
+                                   : SubtitleOptions?.Where(s => s != _noneOption)
                                                      .FirstOrDefault(s =>
                                                         (s.Value as StreamInfo)?.Language == subtitles.Language)
-                                   ?? NONE_OPTION;
+                                   ?? _noneOption;
                 IsForcedSubtitlesChecked = subtitles.ForcedOnly;
             }
             else
@@ -2289,7 +2293,7 @@ namespace Tricycle.UI.ViewModels
 
             var output = AudioOutputs.First();
 
-            output.SelectedTrack = NONE_OPTION;
+            output.SelectedTrack = _noneOption;
 
             if (templates == null)
             {
@@ -2297,7 +2301,7 @@ namespace Tricycle.UI.ViewModels
                 return;
             }
             
-            var tracksByLanguage = output.TrackOptions.Where(t => t != NONE_OPTION)
+            var tracksByLanguage = output.TrackOptions.Where(t => t != _noneOption)
                                                       .Where(t => ((StreamInfo)t.Value).StreamType == StreamType.Audio)
                                                       .GroupBy(t => ((StreamInfo)t.Value).Language)
                                                       .ToDictionary(g => g.Key);
@@ -2362,7 +2366,7 @@ namespace Tricycle.UI.ViewModels
         {
             if (string.IsNullOrEmpty(presetName))
             {
-                return ORIGINAL_OPTION;
+                return _originalOption;
             }
 
             ListItem result = options?.FirstOrDefault(s => s.Name == presetName);
@@ -2374,12 +2378,12 @@ namespace Tricycle.UI.ViewModels
 
             if (presets?.ContainsKey(presetName) != true)
             {
-                return ORIGINAL_OPTION;
+                return _originalOption;
             }
 
-            result = options.FirstOrDefault(s => s != ORIGINAL_OPTION);
+            result = options.FirstOrDefault(s => s != _originalOption);
 
-            return result ?? ORIGINAL_OPTION;
+            return result ?? _originalOption;
         }
 
         void RemoveDuplicateAudioOutputs()
@@ -2396,7 +2400,7 @@ namespace Tricycle.UI.ViewModels
                         object.Equals(output1.SelectedFormat, output2.SelectedFormat) &&
                         object.Equals(output1.SelectedMixdown, output2.SelectedMixdown))
                     {
-                        output2.SelectedTrack = NONE_OPTION;
+                        output2.SelectedTrack = _noneOption;
                     }
                 }
             }
@@ -2467,7 +2471,7 @@ namespace Tricycle.UI.ViewModels
 
             var model = (AudioOutputViewModel)sender;
 
-            if (((args.NewItem == null) || object.Equals(args.NewItem, NONE_OPTION)) &&
+            if (((args.NewItem == null) || object.Equals(args.NewItem, _noneOption)) &&
                 (AudioOutputs.Count > 1))
             {
                 UnsubscribeFromAudioOutputEvents(model);
@@ -2477,14 +2481,14 @@ namespace Tricycle.UI.ViewModels
                 return;
             }
 
-            if (((args.OldItem == null) || object.Equals(args.OldItem, NONE_OPTION)) &&
-                !object.Equals(args.NewItem, NONE_OPTION))
+            if (((args.OldItem == null) || object.Equals(args.OldItem, _noneOption)) &&
+                !object.Equals(args.NewItem, _noneOption))
             {
                 _audioOutputs.Add(CreateAudioOutput());
             }  
 
             if ((args.NewItem != null) &&
-                !args.NewItem.Equals(NONE_OPTION))
+                !args.NewItem.Equals(_noneOption))
             {
                 var containerFormat = (ContainerFormat)SelectedContainerFormat.Value;
 
@@ -2508,7 +2512,7 @@ namespace Tricycle.UI.ViewModels
             IList<ListItem> mixdownOptions = null;
 
             if ((model.SelectedTrack != null) &&
-                !model.SelectedTrack.Equals(NONE_OPTION) &&
+                !model.SelectedTrack.Equals(_noneOption) &&
                 (args.NewItem != null))
             {
                 var stream = (AudioStreamInfo)model.SelectedTrack.Value;
@@ -2529,7 +2533,7 @@ namespace Tricycle.UI.ViewModels
                 return;
             }
 
-            var builder = new StringBuilder("Transcoding... ");
+            var builder = new StringBuilder(Strings.Get("Transcoding") + " ");
             string speedFormat = GetSpeedFormat(status.Speed);
 
             builder.AppendFormat("{0,4}x", status.Speed.ToString(speedFormat));
@@ -2573,7 +2577,9 @@ namespace Tricycle.UI.ViewModels
             {
                 if (_tricycleConfig.CompletionAlert)
                 {
-                    _appManager.Alert("Transcode Complete", "Good news! Your shiny, new video is ready.", Severity.Info);
+                    _appManager.Alert(Strings.Get("TranscodeComplete"),
+                                      Strings.Get("TranscodeCompleteMessage"),
+                                      Severity.Info);
                 }
 
                 ResetJobState();
@@ -2585,7 +2591,7 @@ namespace Tricycle.UI.ViewModels
         {
             _device.BeginInvokeOnMainThread(async () =>
             {
-                _appManager.Alert("Transcode Failed", error, Severity.Warning);
+                _appManager.Alert(Strings.Get("TranscodeFailed"), error, Severity.Warning);
                 DeleteDestination();
                 ResetJobState();
                 await OpenSource(SourceName);

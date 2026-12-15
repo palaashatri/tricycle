@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Media;
 using System.Windows;
+using Tricycle.UI.Localization;
 
 namespace Tricycle.UI.Windows
 {
@@ -14,6 +15,9 @@ namespace Tricycle.UI.Windows
         public InputWindow()
         {
             InitializeComponent();
+
+            btnOK.Content = Strings.Get("Ok");
+            btnCancel.Content = Strings.Get("Cancel");
         }
 
         public string Message

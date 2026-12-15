@@ -7,6 +7,8 @@ using Tricycle.Media.FFmpeg.Models.Config;
 using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Templates;
+using Tricycle.UI.Localization;
+using Tricycle.UI.Models;
 using Tricycle.UI.ViewModels;
 using Xamarin.Forms;
 
@@ -36,14 +38,17 @@ namespace Tricycle.UI.Pages
                 AppState.IocContainer.GetInstance<IFolderBrowser>(),
                 AppState.IocContainer.GetInstance<IDevice>(),
                 AppState.DefaultDestinationDirectory);
-            var sections = Enum.GetValues(typeof(Section)).Cast<Section>().ToArray();
+            var sections = Enum.GetValues(typeof(Section))
+                               .Cast<Section>()
+                               .Select(s => new ListItem(GetSectionName(s), s))
+                               .ToArray();
             var selectedSection = sections[0];
 
             BindingContext = _viewModel;
             vwSections.ItemsSource = sections;
             vwSections.SelectedItem = selectedSection;
 
-            SelectSection(selectedSection);
+            SelectSection((Section)selectedSection.Value);
 
             vwSections.ItemSelected += OnSectionSelected;
         }
@@ -67,12 +72,15 @@ namespace Tricycle.UI.Pages
 
         void OnSectionSelected(object sender, SelectedItemChangedEventArgs e)
         {
-            SelectSection((Section)e.SelectedItem);
+            if (e.SelectedItem is ListItem item)
+            {
+                SelectSection((Section)item.Value);
+            }
         }
 
         void SelectSection(Section section)
         {
-            pnlSection.Title = section.ToString();
+            pnlSection.Title = GetSectionName(section);
 
             foreach (var child in stackSections.Children)
             {
@@ -101,6 +109,22 @@ namespace Tricycle.UI.Pages
             {
                 // Using Device to invoke this seems to workaround a bug with macOS
                 Device.InvokeOnMainThreadAsync(() => view.IsVisible = true);
+            }
+        }
+
+        static string GetSectionName(Section section)
+        {
+            switch (section)
+            {
+                case Section.Video:
+                    return Strings.Get("Video");
+                case Section.Audio:
+                    return Strings.Get("Audio");
+                case Section.Advanced:
+                    return Strings.Get("Advanced");
+                case Section.General:
+                default:
+                    return Strings.Get("General");
             }
         }
     }

@@ -3,12 +3,13 @@
     xmlns="http://xamarin.com/schemas/2014/forms"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:local="clr-namespace:Tricycle.UI.Views"
+    xmlns:loc="clr-namespace:Tricycle.UI.Localization"
     x:Class="Tricycle.UI.Pages.ConfigPage"
     BackgroundColor="{StaticResource BackgroundColor}">
     <StackLayout Spacing="0">
         <OnPlatform x:TypeArguments="View">
             <On Platform="macOS">
-                <local:MacTitleBar Status="Preferences"
+                <local:MacTitleBar Status="{loc:Translate Key=Preferences}"
                                    IsBackVisible="True"
                                    BackCommand="{Binding BackCommand}"
                                    IsPreviewVisible="False"
@@ -64,7 +65,7 @@
                 <BoxView IsVisible="False" />
             </On>
             <On Platform="WPF">
-                <local:WindowsStatusBar Status="Options" />
+                <local:WindowsStatusBar Status="{loc:Translate Key=Options}" />
             </On>
         </OnPlatform>
     </StackLayout>

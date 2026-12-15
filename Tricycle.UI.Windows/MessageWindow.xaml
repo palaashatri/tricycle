@@ -19,21 +19,20 @@
             <Label x:Name="lblMessage" Width="546" VerticalContentAlignment="Center">
                 <TextBlock x:Name="txtMessage"
                            FontSize="{StaticResource MessageFontSize}"
-                           TextWrapping="Wrap"
-                           Text="This is an example message."/>
+                           TextWrapping="Wrap" />
             </Label>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="btnOK"
                     FontSize="{StaticResource ButtonFontSize}"
                     Width="{StaticResource ButtonWidth}"
-                    Click="btnOK_Click">OK</Button>
+                    Click="btnOK_Click" />
             <Button x:Name="btnCancel"
                     FontSize="{StaticResource ButtonFontSize}"
                     Margin="10, 0, 0, 0"
                     Width="{StaticResource ButtonWidth}"
                     Click="btnCancel_Click"
-                    Visibility="Collapsed">Cancel</Button>
+                    Visibility="Collapsed" />
         </StackPanel>
     </StackPanel>
 </Window>

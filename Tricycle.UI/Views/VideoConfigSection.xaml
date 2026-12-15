@@ -2,6 +2,7 @@
 <ContentView xmlns="http://xamarin.com/schemas/2014/forms"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Tricycle.UI.Views"
+             xmlns:loc="clr-namespace:Tricycle.UI.Localization"
              x:Class="Tricycle.UI.Views.VideoConfigSection">
     <ContentView.Resources>
         <OnPlatform x:Key="PresetGridPadding" x:TypeArguments="Thickness">
@@ -29,15 +30,15 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="75" />
             </Grid.ColumnDefinitions>
-            <Label Text="Deinterlace" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
+            <Label Text="{loc:Translate Key=Deinterlace}" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
             <local:BindablePicker ItemsSource="{Binding DeinterlaceSwitchOptions}"
                                   SelectedItem="{Binding SelectedDeinterlaceSwitchOption}"
                                   Grid.Column="1"
                                   Grid.Row="0" />
-            <Label Text="Require that all sizes be divisble by" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
+            <Label Text="{loc:Translate Key=SizeDivisibleBy}" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
             <local:NumberEntry Text="{Binding SizeDivisor}" Grid.Column="1" Grid.Row="1" />
         </Grid>
-        <local:FramedPanel Title="Quality">
+        <local:FramedPanel Title="{loc:Translate Key=Quality}">
             <Grid Margin="20, -5, 20, 15" ColumnSpacing="20" RowSpacing="7">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -50,9 +51,9 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Label Text="Good" HorizontalTextAlignment="Center" Grid.Row="0" Grid.Column="1" />
-                <Label Text="Best" HorizontalTextAlignment="Center" Grid.Row="0" Grid.Column="2" />
-                <Label Text="Steps" HorizontalTextAlignment="Center" Grid.Row="0" Grid.Column="3" />
+                <Label Text="{loc:Translate Key=Good}" HorizontalTextAlignment="Center" Grid.Row="0" Grid.Column="1" />
+                <Label Text="{loc:Translate Key=Best}" HorizontalTextAlignment="Center" Grid.Row="0" Grid.Column="2" />
+                <Label Text="{loc:Translate Key=Steps}" HorizontalTextAlignment="Center" Grid.Row="0" Grid.Column="3" />
                 <Label Text="AVC" VerticalOptions="Center" Grid.Row="1" Grid.Column="0" />
                 <local:NumberEntry Text="{Binding AvcQualityScale.Min}"
                                    AllowDecimals="True"
@@ -75,7 +76,7 @@
                 <local:NumberEntry Text="{Binding HevcQualityScale.StepCount}" Grid.Row="2" Grid.Column="3" />
             </Grid>
         </local:FramedPanel>
-        <local:FramedPanel Title="Size Presets">
+        <local:FramedPanel Title="{loc:Translate Key=SizePresets}">
             <StackLayout Spacing="0">
                 <Grid Margin="0, -5, 0, 0">
                     <Grid.ColumnDefinitions>
@@ -85,9 +86,9 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="60" />
                     </Grid.ColumnDefinitions>
-                    <Label Text="Name" HorizontalOptions="Center" Grid.Column="0" Grid.Row="0" />
-                    <Label Text="Width" HorizontalOptions="Center" Grid.Column="1" Grid.Row="0" />
-                    <Label Text="Height" HorizontalOptions="Center" Grid.Column="3" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Name}" HorizontalOptions="Center" Grid.Column="0" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Width}" HorizontalOptions="Center" Grid.Column="1" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Height}" HorizontalOptions="Center" Grid.Column="3" Grid.Row="0" />
                 </Grid>
                 <ListView x:Name="vwSizePresets"
                           BackgroundColor="Transparent"
@@ -147,7 +148,7 @@
                 </ListView>
             </StackLayout>
         </local:FramedPanel>
-        <local:FramedPanel Title="Aspect Ratio Presets">
+        <local:FramedPanel Title="{loc:Translate Key=AspectRatioPresets}">
             <StackLayout>
                 <Grid Margin="0, -5, 0, 0">
                     <Grid.ColumnDefinitions>
@@ -157,9 +158,9 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="60" />
                     </Grid.ColumnDefinitions>
-                    <Label Text="Name" HorizontalOptions="Center" Grid.Column="0" Grid.Row="0" />
-                    <Label Text="Width" HorizontalOptions="Center" Grid.Column="1" Grid.Row="0" />
-                    <Label Text="Height" HorizontalOptions="Center" Grid.Column="3" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Name}" HorizontalOptions="Center" Grid.Column="0" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Width}" HorizontalOptions="Center" Grid.Column="1" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Height}" HorizontalOptions="Center" Grid.Column="3" Grid.Row="0" />
                 </Grid>
                 <ListView x:Name="vwAspectRatioPresets"
                           BackgroundColor="{StaticResource PanelBackgroundColor}"

@@ -1,12 +1,11 @@
 using System;
 using System.Globalization;
+using Tricycle.UI.Localization;
 
 namespace Tricycle.UI.Models
 {
     public static class TimeRangeUtility
     {
-        public const string INVALID_FORMAT_MESSAGE = "Use HH:MM:SS or MM:SS for start and end times.";
-
         public static bool TryParseTimestamp(string value, out TimeSpan? result)
         {
             result = null;
@@ -89,32 +88,32 @@ namespace Tricycle.UI.Models
 
             if (!TryParseTimestamp(startText, out start))
             {
-                return $"Start time is invalid. {INVALID_FORMAT_MESSAGE}";
+                return Strings.Format("StartTimeInvalid", Strings.Get("TimeFormatHint"));
             }
 
             if (!TryParseTimestamp(endText, out end))
             {
-                return $"End time is invalid. {INVALID_FORMAT_MESSAGE}";
+                return Strings.Format("EndTimeInvalid", Strings.Get("TimeFormatHint"));
             }
 
             if (start.HasValue && (sourceDuration > TimeSpan.Zero) && (start.Value >= sourceDuration))
             {
-                return $"Start time must be less than the source duration ({Format(sourceDuration)}).";
+                return Strings.Format("StartTimeExceedsDuration", Format(sourceDuration));
             }
 
             if (end.HasValue && (sourceDuration > TimeSpan.Zero) && (end.Value > sourceDuration))
             {
-                return $"End time must not exceed the source duration ({Format(sourceDuration)}).";
+                return Strings.Format("EndTimeExceedsDuration", Format(sourceDuration));
             }
 
             if (end.HasValue && (end.Value <= TimeSpan.Zero))
             {
-                return "End time must be greater than zero.";
+                return Strings.Get("EndTimeGreaterThanZero");
             }
 
             if (start.HasValue && end.HasValue && (end.Value <= start.Value))
             {
-                return "End time must be greater than the start time.";
+                return Strings.Get("EndTimeAfterStartTime");
             }
 
             return null;

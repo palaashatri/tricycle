@@ -17,7 +17,7 @@
             <StackPanel Width="379">
                 <Label x:Name="lblMessage"
                        FontSize="{StaticResource MessageFontSize}"
-                       Padding="0">Please enter a value:</Label>
+                       Padding="0"></Label>
                 <TextBox x:Name="txtValue"
                          FontSize="{StaticResource InputFontSize}"
                          Margin="0, 5, 0, 0"
@@ -29,11 +29,11 @@
                     FontSize="{StaticResource ButtonFontSize}"
                     Margin="10, 0"
                     Width="{StaticResource ButtonWidth}"
-                    Click="btnOK_Click">OK</Button>
+                    Click="btnOK_Click" />
             <Button x:Name="btnCancel"
                     FontSize="{StaticResource ButtonFontSize}"
                     Width="{StaticResource ButtonWidth}"
-                    Click="btnCancel_Click">Cancel</Button>
+                    Click="btnCancel_Click" />
         </StackPanel>
     </StackPanel>
 </Window>

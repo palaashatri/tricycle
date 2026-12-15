@@ -2,6 +2,7 @@
 <ContentView xmlns="http://xamarin.com/schemas/2014/forms"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Tricycle.UI.Views"
+             xmlns:loc="clr-namespace:Tricycle.UI.Localization"
              x:Class="Tricycle.UI.Views.AudioConfigSection">
     <ContentView.Resources>
         <x:Double x:Key="QualityWidth">75</x:Double>
@@ -12,10 +13,10 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Label Text="Passthru matching tracks" Grid.Column="0" Grid.Row="0" />
+            <Label Text="{loc:Translate Key=PassthruMatchingTracks}" Grid.Column="0" Grid.Row="0" />
             <Switch IsToggled="{Binding PassthruMatchingTracks}" VerticalOptions="Center" Grid.Column="1" Grid.Row="0" />
         </Grid>
-        <local:FramedPanel Title="Quality Presets">
+        <local:FramedPanel Title="{loc:Translate Key=QualityPresets}">
             <StackLayout>
                 <Grid Padding="5, 0, 10, 0">
                     <Grid.ColumnDefinitions>
@@ -24,9 +25,9 @@
                         <ColumnDefinition Width="{StaticResource QualityWidth}" />
                         <ColumnDefinition Width="60" />
                     </Grid.ColumnDefinitions>
-                    <Label Text="Format" HorizontalTextAlignment="Center" Grid.Column="0" Grid.Row="0" />
-                    <Label Text="Mixdown" HorizontalTextAlignment="Center" Grid.Column="1" Grid.Row="0" />
-                    <Label Text="Quality" HorizontalTextAlignment="Center" Grid.Column="2" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Format}" HorizontalTextAlignment="Center" Grid.Column="0" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Mixdown}" HorizontalTextAlignment="Center" Grid.Column="1" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Quality}" HorizontalTextAlignment="Center" Grid.Column="2" Grid.Row="0" />
                 </Grid>
                 <ListView x:Name="vwPresets"
                           BackgroundColor="{StaticResource PanelBackgroundColor}"

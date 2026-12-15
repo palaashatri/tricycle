@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 
+using Tricycle.UI.Localization;
 using Xamarin.Forms;
 using Xamarin.Forms.Xaml;
 
@@ -8,8 +9,6 @@ namespace Tricycle.UI.Views
     [XamlCompilation(XamlCompilationOptions.Compile)]
     public partial class WindowsStatusBar : ContentView
     {
-        const string DEFAULT_STATUS = "Ready";
-
         public static readonly BindableProperty IsSpinnerVisibleProperty = BindableProperty.Create(
           nameof(IsSpinnerVisible),
           typeof(bool),
@@ -17,8 +16,7 @@ namespace Tricycle.UI.Views
         public static readonly BindableProperty StatusProperty = BindableProperty.Create(
           nameof(Status),
           typeof(string),
-          typeof(WindowsStatusBar),
-          DEFAULT_STATUS);
+          typeof(WindowsStatusBar));
         public static readonly BindableProperty ProgressProperty = BindableProperty.Create(
           nameof(Progress),
           typeof(double),
@@ -45,6 +43,8 @@ namespace Tricycle.UI.Views
         public WindowsStatusBar()
         {
             InitializeComponent();
+
+            lblStatus.Text = Strings.Get("Ready");
         }
 
         protected override void OnPropertyChanged([CallerMemberName] string propertyName = null)
@@ -58,7 +58,7 @@ namespace Tricycle.UI.Views
                     actSpinner.IsRunning = actSpinner.IsVisible;
                     break;
                 case nameof(Status):
-                    lblStatus.Text = string.IsNullOrEmpty(Status) ? DEFAULT_STATUS : Status;
+                    lblStatus.Text = string.IsNullOrEmpty(Status) ? Strings.Get("Ready") : Status;
                     break;
                 case nameof(Progress):
                     barProgress.Progress = Progress;

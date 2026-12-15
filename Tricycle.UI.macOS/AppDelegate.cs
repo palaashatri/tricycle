@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Abstractions;
 using System.Linq;
@@ -20,6 +21,7 @@ using Tricycle.Media.FFmpeg.Serialization.Argument;
 using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Templates;
+using Tricycle.UI.Localization;
 using Tricycle.Utilities;
 using Xamarin.Forms;
 using Xamarin.Forms.Platform.MacOS;
@@ -123,6 +125,8 @@ namespace Tricycle.UI.macOS
             tricycleConfigManager.Load();
             _templateManager.Load();
             lastUsedSettingsManager.Load();
+
+            Strings.Initialize(tricycleConfigManager.Config?.Language, CultureInfo.CurrentUICulture);
 
             if (tricycleConfigManager.Config.Trace)
             {
@@ -245,7 +249,9 @@ namespace Tricycle.UI.macOS
         [Action("saveTemplate:")]
         public void SaveTemplate(NSObject sender)
         {
-            string name = _appManager.Ask("Save Template", "Please enter a name for the template:", GetNewTemplateName());
+            string name = _appManager.Ask(Strings.Get("SaveTemplate"),
+                                          Strings.Get("EnterTemplateName"),
+                                          GetNewTemplateName());
 
             if (name != null)
             {
@@ -254,8 +260,8 @@ namespace Tricycle.UI.macOS
 
                 if (_templateManager.Config?.ContainsKey(name) == true)
                 {
-                    overwrite = _appManager.Confirm("Overwrite Template",
-                                                    "A template with that name exists. Would you like to overwrite it?");
+                    overwrite = _appManager.Confirm(Strings.Get("OverwriteTemplate"),
+                                                    Strings.Get("OverwriteTemplateMessage"));
 
                     if (!overwrite)
                     {
@@ -336,7 +342,7 @@ namespace Tricycle.UI.macOS
             do
             {
                 string suffix = i > 0 ? $" {i}" : string.Empty;
-                result = $"New Template{suffix}";
+                result = $"{Strings.Get("NewTemplate")}{suffix}";
                 i++;
             }
             while (templates.ContainsKey(result));

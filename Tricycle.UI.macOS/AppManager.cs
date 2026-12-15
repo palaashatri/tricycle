@@ -1,6 +1,7 @@
 ﻿using System;
 using AppKit;
 using CoreGraphics;
+using Tricycle.UI.Localization;
 
 namespace Tricycle.UI.macOS
 {
@@ -16,7 +17,7 @@ namespace Tricycle.UI.macOS
         public override void Alert(string title, string message, Severity severity)
         {
             using (var alert = NSAlert.WithMessage(title,
-                                                   "OK",
+                                                   Strings.Get("Ok"),
                                                    null,
                                                    null,
                                                    message))
@@ -30,8 +31,8 @@ namespace Tricycle.UI.macOS
             const int OK = 0;
 
             using (var alert = NSAlert.WithMessage(title,
-                                                   "Cancel",
-                                                   "OK",
+                                                   Strings.Get("Cancel"),
+                                                   Strings.Get("Ok"),
                                                    null,
                                                    message))
             {
@@ -47,8 +48,8 @@ namespace Tricycle.UI.macOS
             string response = null;
 
             using (var alert = NSAlert.WithMessage(title,
-                                                   "OK",
-                                                   "Cancel",
+                                                   Strings.Get("Ok"),
+                                                   Strings.Get("Cancel"),
                                                    null,
                                                    message))
             {

@@ -98,5 +98,6 @@
   },
   "completionAlert": true,
   "deleteIncompleteFiles": true,
-  "destinationDirectoryMode": "auto"
+  "destinationDirectoryMode": "auto",
+  "language": null
 }

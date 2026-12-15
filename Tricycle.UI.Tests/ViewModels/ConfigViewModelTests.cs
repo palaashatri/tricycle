@@ -11,6 +11,7 @@ using Tricycle.Media.FFmpeg.Models.Config;
 using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Templates;
+using Tricycle.UI.Localization;
 using Tricycle.UI.Models;
 using Tricycle.UI.ViewModels;
 using Tricycle.Utilities;
@@ -1342,6 +1343,42 @@ namespace Tricycle.UI.Tests.ViewModels
             _viewModel.Close();
 
             Assert.AreEqual(debug, _tricycleConfigManager.Config?.Trace);
+        }
+
+        [TestMethod]
+        public void LoadsLanguageFromConfig()
+        {
+            _tricycleConfig.Language = "fr";
+            _viewModel.Initialize();
+
+            Assert.AreEqual(Language.French, (Language)_viewModel.SelectedLanguage?.Value);
+        }
+
+        [TestMethod]
+        public void SelectsTheCurrentLanguageWhenConfigDoesNotSpecifyOne()
+        {
+            Strings.SetLanguage(Language.French);
+
+            try
+            {
+                _viewModel.Initialize();
+
+                Assert.AreEqual(Language.French, (Language)_viewModel.SelectedLanguage?.Value);
+            }
+            finally
+            {
+                Strings.SetLanguage(Language.English);
+            }
+        }
+
+        [TestMethod]
+        public void SavesLanguageToConfig()
+        {
+            _viewModel.Initialize();
+            _viewModel.SelectedLanguage = _viewModel.LanguageOptions.First(o => object.Equals(o.Value, Language.French));
+            _viewModel.Close();
+
+            Assert.AreEqual("fr", _tricycleConfigManager.Config?.Language);
         }
 
         [TestMethod]

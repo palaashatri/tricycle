@@ -2,6 +2,7 @@
 using System.Media;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using Tricycle.UI.Localization;
 
 namespace Tricycle.UI.Windows
 {
@@ -22,6 +23,9 @@ namespace Tricycle.UI.Windows
         public MessageWindow()
         {
             InitializeComponent();
+
+            btnOK.Content = Strings.Get("Ok");
+            btnCancel.Content = Strings.Get("Cancel");
         }
 
         public string Message

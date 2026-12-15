@@ -2,6 +2,7 @@
 <ContentView xmlns="http://xamarin.com/schemas/2014/forms"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Tricycle.UI.Views"
+             xmlns:loc="clr-namespace:Tricycle.UI.Localization"
              x:Class="Tricycle.UI.Views.NavigationBar">
     <FlexLayout JustifyContent="SpaceBetween" AlignItems="Center" Padding="10, 5">
         <FlexLayout.BackgroundColor>
@@ -11,7 +12,7 @@
             </OnPlatform>
         </FlexLayout.BackgroundColor>
         <local:PlatformButton x:Name="btnBack" Source="Images/previous.png" />
-        <Label x:Name="lblTitle" Text="Preferences" FontSize="16" FontAttributes="Bold" TextColor="#575757" />
+        <Label x:Name="lblTitle" Text="{loc:Translate Key=Preferences}" FontSize="16" FontAttributes="Bold" TextColor="#575757" />
         <local:PlatformButton Opacity="0" />
     </FlexLayout>
 </ContentView>

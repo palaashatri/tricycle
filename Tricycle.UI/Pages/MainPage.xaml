@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://xamarin.com/schemas/2014/forms"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Tricycle.UI.Views"
+             xmlns:loc="clr-namespace:Tricycle.UI.Localization"
              x:Class="Tricycle.UI.Pages.MainPage"
              BackgroundColor="{StaticResource BackgroundColor}">
     <ContentPage.Resources>
@@ -55,12 +56,12 @@
                     <FlexLayout IsVisible="{Binding IsSourceInfoVisible}" Grid.Column="1" Grid.Row="0">
                         <local:Pill Text="{Binding SourceDuration}" Margin="{StaticResource PillMargin}" />
                         <local:Pill Text="{Binding SourceSize}" Margin="{StaticResource PillMargin}" />
-                        <local:Pill Text="HDR" 
+                        <local:Pill Text="{loc:Translate Key=Hdr}" 
                                     BackgroundColor="#ff4f00"
                                     IsVisible="{Binding IsSourceHdr}"
                                     Margin="{StaticResource PillMargin}" />
                     </FlexLayout>
-                    <Label Text="Source" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
+                    <Label Text="{loc:Translate Key=Source}" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
                     <Entry IsReadOnly="true" Text="{Binding SourceName}" Grid.Column="1" Grid.Row="1" />
                     <local:PlatformButton Source="Images/folder-open.png"
                                           Command="{Binding SourceSelectCommand}"
@@ -68,7 +69,7 @@
                                           Grid.Row="1" />
                 </Grid>
                 <FlexLayout JustifyContent="SpaceEvenly" Wrap="Wrap">
-                    <local:FramedPanel Title="Video"
+                    <local:FramedPanel Title="{loc:Translate Key=Video}"
                                        FlexLayout.Basis="{StaticResource PanelWidth}"
                                        HeightRequest="{StaticResource PanelHeight}">            
                         <Grid RowSpacing="20" Margin="{StaticResource PanelPadding}">
@@ -83,13 +84,13 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Label Text="Format" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
+                            <Label Text="{loc:Translate Key=Format}" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
                             <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
                                                   ItemsSource="{Binding VideoFormatOptions}"
                                                   SelectedItem="{Binding SelectedVideoFormat}"
                                                   Grid.Column="1"
                                                   Grid.Row="0" />
-                            <Label Text="Quality" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
+                            <Label Text="{loc:Translate Key=Quality}" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
                             <StackLayout Grid.Column="1" Grid.Row="1">
                                 <local:SnappableSlider IsEnabled="{Binding IsVideoConfigEnabled}"
                                                        Minimum="{Binding QualityMin}"
@@ -97,12 +98,12 @@
                                                        Value="{Binding Quality}"
                                                        StepCount="{Binding QualityStepCount}" />
                                 <FlexLayout JustifyContent="SpaceBetween" Margin="0, -5, 0, 0">
-                                    <Label Text="Good" FontSize="Micro" />
-                                    <Label Text="Better" FontSize="Micro" />
-                                    <Label Text="Best" FontSize="Micro" />
+                                    <Label Text="{loc:Translate Key=Good}" FontSize="Micro" />
+                                    <Label Text="{loc:Translate Key=Better}" FontSize="Micro" />
+                                    <Label Text="{loc:Translate Key=Best}" FontSize="Micro" />
                                 </FlexLayout>
                                 <FlexLayout AlignItems="Center" Margin="0, 3, 0, 0">
-                                    <Label Text="Limit Bitrate" FontSize="Micro" VerticalOptions="Center" />
+                                    <Label Text="{loc:Translate Key=LimitBitrate}" FontSize="Micro" VerticalOptions="Center" />
                                     <Switch IsEnabled="{Binding IsVideoConfigEnabled}"
                                             IsToggled="{Binding IsBitrateLimitChecked}"
                                             VerticalOptions="Center"
@@ -113,19 +114,19 @@
                                     <Label Text="kbps" FontSize="Micro" VerticalOptions="Center" Margin="5, 0, 0, 0" />
                                 </FlexLayout>
                             </StackLayout>
-                            <Label Text="HDR" VerticalOptions="Center" Grid.Column="0" Grid.Row="2" />
+                            <Label Text="{loc:Translate Key=Hdr}" VerticalOptions="Center" Grid.Column="0" Grid.Row="2" />
                             <Switch IsEnabled="{Binding IsHdrEnabled}"
                                     IsToggled="{Binding IsHdrChecked}"
                                     VerticalOptions="Center"
                                     Grid.Column="1"
                                     Grid.Row="2" />
-                            <Label Text="Size" VerticalOptions="Center" Grid.Column="0" Grid.Row="3" />
+                            <Label Text="{loc:Translate Key=Size}" VerticalOptions="Center" Grid.Column="0" Grid.Row="3" />
                             <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
                                                   ItemsSource="{Binding SizeOptions}"
                                                   SelectedItem="{Binding SelectedSize}"
                                                   Grid.Column="1"
                                                   Grid.Row="3" />
-                            <Label Text="Crop" VerticalOptions="Start" Grid.Column="0" Grid.Row="4" />
+                            <Label Text="{loc:Translate Key=Crop}" VerticalOptions="Start" Grid.Column="0" Grid.Row="4" />
                             <StackLayout Grid.Column="1" Grid.Row="4">
                                 <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
                                                       ItemsSource="{Binding CropOptions}"
@@ -138,7 +139,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>                            
-                                    <Label Text="Remove Bars"
+                                    <Label Text="{loc:Translate Key=RemoveBars}"
                                            FontSize="Micro"
                                            VerticalOptions="Center"
                                            Grid.Column="0"
@@ -148,7 +149,7 @@
                                             VerticalOptions="Center"
                                             Grid.Column="1"
                                             Grid.Row="0" />
-                                    <Label Text="Aspect Ratio"
+                                    <Label Text="{loc:Translate Key=AspectRatio}"
                                            FontSize="Micro"
                                            VerticalOptions="Center"
                                            Grid.Column="0"
@@ -169,7 +170,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Label Text="Top"
+                                    <Label Text="{loc:Translate Key=Top}"
                                            FontSize="Micro"
                                            VerticalOptions="Center"
                                            Grid.Column="0"
@@ -178,7 +179,7 @@
                                                        Text="{Binding CropTop}"
                                                        Grid.Column="1"
                                                        Grid.Row="0" />
-                                    <Label Text="Bottom"
+                                    <Label Text="{loc:Translate Key=Bottom}"
                                            FontSize="Micro"
                                            VerticalOptions="Center"
                                            Grid.Column="2"
@@ -187,7 +188,7 @@
                                                        Text="{Binding CropBottom}" 
                                                        Grid.Column="3" 
                                                        Grid.Row="0" />
-                                    <Label Text="Left"
+                                    <Label Text="{loc:Translate Key=Left}"
                                            FontSize="Micro"
                                            VerticalOptions="Center"
                                            Grid.Column="0"
@@ -196,7 +197,7 @@
                                                        Text="{Binding CropLeft}"
                                                        Grid.Column="1"
                                                        Grid.Row="1" />
-                                    <Label Text="Right"
+                                    <Label Text="{loc:Translate Key=Right}"
                                            FontSize="Micro"
                                            VerticalOptions="Center"
                                            Grid.Column="2"
@@ -207,19 +208,19 @@
                                                        Grid.Row="1" />
                                 </Grid>
                             </StackLayout>
-                            <Label Text="Reduce Noise" VerticalOptions="Center" Grid.Column="0" Grid.Row="5" />
+                            <Label Text="{loc:Translate Key=ReduceNoise}" VerticalOptions="Center" Grid.Column="0" Grid.Row="5" />
                             <Switch IsEnabled="{Binding IsVideoConfigEnabled}"
                                     IsToggled="{Binding IsDenoiseChecked}"
                                     VerticalOptions="Center"
                                     Grid.Column="1"
                                     Grid.Row="5" />
-                            <Label Text="Subtitles" VerticalOptions="Center" Grid.Column="0" Grid.Row="6" />
+                            <Label Text="{loc:Translate Key=Subtitles}" VerticalOptions="Center" Grid.Column="0" Grid.Row="6" />
                             <FlexLayout AlignItems="Center" Grid.Column="1" Grid.Row="6">
                                 <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
                                                       ItemsSource="{Binding SubtitleOptions}"
                                                       SelectedItem="{Binding SelectedSubtitle}"
                                                       FlexLayout.Grow="1" />
-                                <Label Text="Forced Only" FontSize="Micro" Margin="10, 0, 5, 0" />
+                                <Label Text="{loc:Translate Key=ForcedOnly}" FontSize="Micro" Margin="10, 0, 5, 0" />
                                 <Switch IsEnabled="{Binding IsForcedSubtitlesEnabled}"
                                         IsToggled="{Binding IsForcedSubtitlesChecked}"
                                         VerticalOptions="Center" />
@@ -227,7 +228,7 @@
                             
                         </Grid>
                     </local:FramedPanel>
-                    <local:FramedPanel Title="Audio"
+                    <local:FramedPanel Title="{loc:Translate Key=Audio}"
                                        FlexLayout.Basis="{StaticResource PanelWidth}"
                                        HeightRequest="{StaticResource PanelHeight}">
                         <ListView BackgroundColor="Transparent"
@@ -274,7 +275,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <Label Text="Track"
+                                                <Label Text="{loc:Translate Key=Track}"
                                                        VerticalOptions="Center"
                                                        Grid.Column="0"
                                                        Grid.Row="0" />
@@ -283,7 +284,7 @@
                                                                       SelectedItem="{Binding SelectedTrack}"
                                                                       Grid.Column="1"
                                                                       Grid.Row="0" />
-                                                <Label Text="Format"
+                                                <Label Text="{loc:Translate Key=Format}"
                                                        VerticalOptions="Center"
                                                        Grid.Column="0"
                                                        Grid.Row="1" />
@@ -292,7 +293,7 @@
                                                                       SelectedItem="{Binding SelectedFormat}"
                                                                       Grid.Column="1"
                                                                       Grid.Row="1" />
-                                                <Label Text="Mixdown"
+                                                <Label Text="{loc:Translate Key=Mixdown}"
                                                        VerticalOptions="Center"
                                                        Grid.Column="0"
                                                        Grid.Row="2" />
@@ -308,7 +309,7 @@
                             </ListView.ItemTemplate>
                         </ListView>
                     </local:FramedPanel>
-                    <local:FramedPanel Title="Metadata"
+                    <local:FramedPanel Title="{loc:Translate Key=Metadata}"
                                        FlexLayout.Basis="{StaticResource PanelWidth}"
                                        HeightRequest="{StaticResource PanelHeight}">
                         <Grid RowSpacing="10" Margin="{StaticResource PanelPadding}">
@@ -323,13 +324,13 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Label Text="Start" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
+                            <Label Text="{loc:Translate Key=Start}" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
                             <Entry IsEnabled="{Binding IsVideoConfigEnabled}"
                                    Placeholder="HH:MM:SS"
                                    Text="{Binding StartTime}"
                                    Grid.Column="1"
                                    Grid.Row="0" />
-                            <Label Text="End" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
+                            <Label Text="{loc:Translate Key=End}" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
                             <Entry IsEnabled="{Binding IsVideoConfigEnabled}"
                                    Placeholder="HH:MM:SS"
                                    Text="{Binding EndTime}"
@@ -372,10 +373,10 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <Entry Placeholder="Tag"
+                                                <Entry Placeholder="{loc:Translate Key=Tag}"
                                                        Text="{Binding Key}"
                                                        Grid.Column="0" />
-                                                <Entry Placeholder="Value"
+                                                <Entry Placeholder="{loc:Translate Key=Value}"
                                                        Text="{Binding Value}"
                                                        Grid.Column="1" />
                                                 <local:PlatformButton Source="Images/trash.png"
@@ -387,7 +388,7 @@
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                            <Button Text="Add Tag"
+                            <Button Text="{loc:Translate Key=AddTag}"
                                     IsEnabled="{Binding IsVideoConfigEnabled}"
                                     Command="{Binding AddTagCommand}"
                                     Grid.ColumnSpan="2"
@@ -405,7 +406,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Label Text="Destination" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
+                    <Label Text="{loc:Translate Key=Destination}" VerticalOptions="Center" Grid.Column="0" Grid.Row="0" />
                     <local:BindablePicker IsEnabled="{Binding IsContainerFormatEnabled}"
                                           ItemsSource="{Binding ContainerFormatOptions}"
                                           SelectedItem="{Binding SelectedContainerFormat}"

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Tricycle.Media;
 using Tricycle.Models.Jobs;
+using Tricycle.UI.Localization;
 using Xamarin.Forms;
 
 namespace Tricycle.UI.ViewModels
@@ -109,7 +110,7 @@ namespace Tricycle.UI.ViewModels
             _device.BeginInvokeOnMainThread(() =>
             {
                 IsLoading = true;
-                Status = "Generating preview...";
+                Status = Strings.Get("GeneratingPreview");
                 RefreshButtons();
 
                 CurrentImageSource = null;
@@ -131,12 +132,12 @@ namespace Tricycle.UI.ViewModels
 
                 RefreshButtons();
                 IsLoading = false;
-                Status = "Preview";
+                Status = Strings.Get("Preview");
 
                 if (_imageFileNames?.Any() != true)
                 {
-                    _appManager.Alert("Preview Error",
-                                      @"Oops! Your preview didn't show up for some reason. ¯\_(ツ)_/¯",
+                    _appManager.Alert(Strings.Get("PreviewError"),
+                                      Strings.Get("PreviewErrorMessage"),
                                       Severity.Error);
                 }
             });

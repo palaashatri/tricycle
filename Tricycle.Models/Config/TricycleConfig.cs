@@ -18,6 +18,12 @@ namespace Tricycle.Models.Config
         public string DestinationDirectory { get; set; }
         public bool Trace { get; set; }
 
+        /// <summary>
+        /// Gets or sets the UI language as an ISO 639-1 code (for example "en" or "fr").
+        /// A null or empty value means the language is detected from the OS UI culture.
+        /// </summary>
+        public string Language { get; set; }
+
         public TricycleConfig Clone()
         {
             return new TricycleConfig()
@@ -32,7 +38,8 @@ namespace Tricycle.Models.Config
                 DeleteIncompleteFiles = DeleteIncompleteFiles,
                 DestinationDirectoryMode = DestinationDirectoryMode,
                 DestinationDirectory = DestinationDirectory,
-                Trace = Trace
+                Trace = Trace,
+                Language = Language
             };
         }
     }

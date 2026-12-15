@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Abstractions;
 using System.Linq;
@@ -23,6 +24,7 @@ using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Templates;
 using Tricycle.UI;
+using Tricycle.UI.Localization;
 using Tricycle.Utilities;
 using Xamarin.Forms;
 using Xamarin.Forms.Platform.WPF;
@@ -123,50 +125,50 @@ namespace Tricycle.UI.Windows
             panel.Children.Add(menu);
             panel.Children.Add(content);
 
-            var fileItem = CreateMenuItem("_File");
+            var fileItem = CreateMenuItem(Strings.Get("MenuFile"));
 
             menu.Items.Add(fileItem);
 
-            _openFileItem = CreateMenuItem("_Open…");
+            _openFileItem = CreateMenuItem(Strings.Get("MenuOpen"));
 
             _openFileItem.Click += OnOpenFileClick;
             fileItem.Items.Add(_openFileItem);
 
-            var exitItem = CreateMenuItem("E_xit");
+            var exitItem = CreateMenuItem(Strings.Get("MenuExit"));
 
             exitItem.Click += (sender, args) => Close();
             fileItem.Items.Add(exitItem);
 
-            var viewItem = CreateMenuItem("_View");
+            var viewItem = CreateMenuItem(Strings.Get("MenuView"));
         
             menu.Items.Add(viewItem);
 
-            _previewItem = CreateMenuItem("_Preview…");
+            _previewItem = CreateMenuItem(Strings.Get("MenuPreview"));
             _previewItem.IsEnabled = false;
 
             _previewItem.Click += OnPreviewClick;
             viewItem.Items.Add(_previewItem);
 
-            var toolsItem = CreateMenuItem("_Tools");
+            var toolsItem = CreateMenuItem(Strings.Get("MenuTools"));
 
             menu.Items.Add(toolsItem);
 
-            _optionsItem = CreateMenuItem("_Options…");
+            _optionsItem = CreateMenuItem(Strings.Get("MenuOptions"));
 
             _optionsItem.Click += OnOptionsClick;
             toolsItem.Items.Add(_optionsItem);
 
-            _templatesItem = CreateMenuItem("Temp_lates");
+            _templatesItem = CreateMenuItem(Strings.Get("MenuTemplates"));
 
             menu.Items.Add(_templatesItem);
 
-            _saveTemplateItem = CreateMenuItem("_Save As…");
+            _saveTemplateItem = CreateMenuItem(Strings.Get("MenuSaveAs"));
             _saveTemplateItem.IsEnabled = false;
 
             _saveTemplateItem.Click += OnSaveTemplateClick;
             _templatesItem.Items.Add(_saveTemplateItem);
 
-            _manageTemplatesItem = CreateMenuItem("_Manage…");
+            _manageTemplatesItem = CreateMenuItem(Strings.Get("MenuManage"));
 
             _manageTemplatesItem.Click += OnOptionsClick;
             _templatesItem.Items.Add(_manageTemplatesItem);
@@ -174,11 +176,11 @@ namespace Tricycle.UI.Windows
 
             PopulateTemplateMenu();
 
-            var helpItem = CreateMenuItem("_Help");
+            var helpItem = CreateMenuItem(Strings.Get("MenuHelp"));
 
             menu.Items.Add(helpItem);
 
-            var aboutItem = CreateMenuItem("_About Tricycle");
+            var aboutItem = CreateMenuItem(Strings.Get("MenuAbout"));
 
             aboutItem.Click += OnAboutClick;
             helpItem.Items.Add(aboutItem);
@@ -298,6 +300,8 @@ namespace Tricycle.UI.Windows
             _templateManager.Load();
             lastUsedSettingsManager.Load();
 
+            Strings.Initialize(tricycleConfigManager.Config?.Language, CultureInfo.CurrentUICulture);
+
             if (tricycleConfigManager.Config.Trace)
             {
                 EnableLogging();
@@ -379,7 +383,7 @@ namespace Tricycle.UI.Windows
             do
             {
                 string suffix = i > 0 ? $" {i}" : string.Empty;
-                result = $"New Template{suffix}";
+                result = $"{Strings.Get("NewTemplate")}{suffix}";
                 i++;
             }
             while (templates.ContainsKey(result));
@@ -441,7 +445,9 @@ namespace Tricycle.UI.Windows
 
         void OnSaveTemplateClick(object sender, RoutedEventArgs e)
         {
-            string name = _appManager.Ask("Save Template", "Please enter a name for the template:", GetNewTemplateName());
+            string name = _appManager.Ask(Strings.Get("SaveTemplate"),
+                                          Strings.Get("EnterTemplateName"),
+                                          GetNewTemplateName());
 
             if (name != null)
             {
@@ -450,7 +456,8 @@ namespace Tricycle.UI.Windows
 
                 if (_templateManager.Config?.ContainsKey(name) == true)
                 {
-                    overwrite = _appManager.Confirm("Overwrite Template", "A template with that name exists. Would you like to overwrite it?");
+                    overwrite = _appManager.Confirm(Strings.Get("OverwriteTemplate"),
+                                                    Strings.Get("OverwriteTemplateMessage"));
 
                     if (!overwrite)
                     {

@@ -5,7 +5,6 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Tricycle.UI.Windows"
         mc:Ignorable="d"
-        Title="About Tricycle"
         Height="240"
         Width="480"
         ResizeMode="NoResize"
@@ -16,10 +15,10 @@
         <StackPanel Margin="20, 0, 0, 0">
             <Label FontSize="24" FontWeight="Bold">Tricycle</Label>
             <Label Content="{Binding Version}" />
-            <Label>Copyright © 2021 Tricycle Team</Label>
-            <Label>GPLv2 License</Label>
+            <Label x:Name="lblCopyright" />
+            <Label x:Name="lblLicense" />
             <Label Width="240">
-                <TextBlock TextWrapping="Wrap" Text="This software uses executables from the FFmpeg project under the LGPLv2.1."/>
+                <TextBlock x:Name="txtFfmpegNotice" TextWrapping="Wrap" />
             </Label>
         </StackPanel>
     </StackPanel>

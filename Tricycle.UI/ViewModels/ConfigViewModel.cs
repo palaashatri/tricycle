@@ -10,6 +10,7 @@ using Tricycle.Media.FFmpeg.Models.Config;
 using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Templates;
+using Tricycle.UI.Localization;
 using Tricycle.UI.Models;
 using Tricycle.Utilities;
 using Xamarin.Forms;
@@ -51,6 +52,8 @@ namespace Tricycle.UI.ViewModels
         string _destinationDirectory;
         IList<ListItem> _destinationDirectoryModeOptions;
         ListItem _selectedDestinationDirectoryMode;
+        IList<ListItem> _languageOptions;
+        ListItem _selectedLanguage;
         IList<TemplateViewModel> _templates = new ObservableCollection<TemplateViewModel>();
         IList<ListItem> _deinterlaceSwitchOptions;
         ListItem _selectedDeinterlaceSwitchOption;
@@ -100,12 +103,14 @@ namespace Tricycle.UI.ViewModels
             _defaultDestinationDirectory = defaultDestinationDirectory;
             _destinationDirectoryModeOptions = Enum.GetValues(typeof(AutomationMode))
                                                    .Cast<AutomationMode>()
-                                                   .Select(o => new ListItem(o))
+                                                   .Select(o => new ListItem(GetAutomationModeName(o), o))
                                                    .ToList();
             _deinterlaceSwitchOptions = Enum.GetValues(typeof(SmartSwitchOption))
                                             .Cast<SmartSwitchOption>()
-                                            .Select(o => new ListItem(o))
+                                            .Select(o => new ListItem(GetSmartSwitchOptionName(o), o))
                                             .ToList();
+            _languageOptions = LanguageInfo.All.Select(l => new ListItem(GetLanguageName(l), l))
+                                              .ToList();
             _x264PresetOptions = new List<ListItem>()
             {
                 new ListItem("ultrafast"),
@@ -204,6 +209,18 @@ namespace Tricycle.UI.ViewModels
         {
             get => _destinationDirectory;
             set => SetProperty(ref _destinationDirectory, value);
+        }
+
+        public IList<ListItem> LanguageOptions
+        {
+            get => _languageOptions;
+            set => SetProperty(ref _languageOptions, value);
+        }
+
+        public ListItem SelectedLanguage
+        {
+            get => _selectedLanguage;
+            set => SetProperty(ref _selectedLanguage, value);
         }
 
         public IList<TemplateViewModel> Templates
@@ -409,13 +426,19 @@ namespace Tricycle.UI.ViewModels
             PreferSoftSubtitles = config.PreferSoftSubtitles;
             Mp4FileExtension = config.DefaultFileExtensions?.GetValueOrDefault(ContainerFormat.Mp4);
             MkvFileExtension = config.DefaultFileExtensions?.GetValueOrDefault(ContainerFormat.Mkv);
-            SelectedDestinationDirectoryMode = new ListItem(config.DestinationDirectoryMode);
+            SelectedDestinationDirectoryMode =
+                _destinationDirectoryModeOptions.FirstOrDefault(o => object.Equals(o.Value, config.DestinationDirectoryMode))
+                ?? new ListItem(config.DestinationDirectoryMode);
             DestinationDirectory = string.IsNullOrWhiteSpace(config.DestinationDirectory)
                                    ? _defaultDestinationDirectory
                                    : config.DestinationDirectory;
             SelectedDeinterlaceSwitchOption = config.Video?.Deinterlace != null
-                                              ? new ListItem(config.Video?.Deinterlace)
+                                              ? _deinterlaceSwitchOptions.FirstOrDefault(o => object.Equals(o.Value, config.Video.Deinterlace))
+                                                ?? new ListItem(config.Video?.Deinterlace)
                                               : null;
+            SelectedLanguage = _languageOptions.FirstOrDefault(o => ((Language)o.Value).ToCode() == config.Language)
+                               ?? _languageOptions.FirstOrDefault(o => object.Equals(o.Value, Strings.CurrentLanguage))
+                               ?? _languageOptions.FirstOrDefault();
             SizeDivisor = config.Video?.SizeDivisor.ToString();
             AvcQualityScale = GetQualityScale(config.Video?.Codecs?.GetValueOrDefault(VideoFormat.Avc));
             HevcQualityScale = GetQualityScale(hevcCodec);
@@ -550,6 +573,30 @@ namespace Tricycle.UI.ViewModels
             return new ListItem(AudioUtility.GetMixdownName(mixdown), mixdown);
         }
 
+        string GetAutomationModeName(AutomationMode mode)
+        {
+            return Strings.Get(mode == AutomationMode.Auto ? "Auto" : "Manual");
+        }
+
+        string GetSmartSwitchOptionName(SmartSwitchOption option)
+        {
+            switch (option)
+            {
+                case SmartSwitchOption.Off:
+                    return Strings.Get("Off");
+                case SmartSwitchOption.On:
+                    return Strings.Get("On");
+                case SmartSwitchOption.Auto:
+                default:
+                    return Strings.Get("Auto");
+            }
+        }
+
+        string GetLanguageName(Language language)
+        {
+            return Strings.Get(language == Language.French ? "French" : "English");
+        }
+
         TemplateViewModel GetTemplateViewModel(KeyValuePair<string, JobTemplate> template)
         {
             var result = new TemplateViewModel(template.Key);
@@ -588,7 +635,8 @@ namespace Tricycle.UI.ViewModels
                 },
                 DestinationDirectoryMode = (AutomationMode)SelectedDestinationDirectoryMode.Value,
                 DestinationDirectory = DestinationDirectory,
-                Trace = IsTraceLoggingEnabled
+                Trace = IsTraceLoggingEnabled,
+                Language = SelectedLanguage != null ? ((Language)SelectedLanguage.Value).ToCode() : null
             };
         }
 

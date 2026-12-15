@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using Tricycle.UI.Localization;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
@@ -23,6 +24,11 @@ namespace Tricycle.UI.Windows
         public AboutWindow()
         {
             InitializeComponent();
+
+            Title = Strings.Get("AboutTitle");
+            lblCopyright.Content = Strings.Get("Copyright");
+            lblLicense.Content = Strings.Get("License");
+            txtFfmpegNotice.Text = Strings.Get("FfmpegNotice");
         }
 
         public string Version
@@ -31,7 +37,7 @@ namespace Tricycle.UI.Windows
             {
                 var version = Assembly.GetExecutingAssembly().GetName().Version;
 
-                return $"Version {version.Major}.{version.Minor}.{version.Build}";
+                return Strings.Format("Version", $"{version.Major}.{version.Minor}.{version.Build}");
             }
         }
 
