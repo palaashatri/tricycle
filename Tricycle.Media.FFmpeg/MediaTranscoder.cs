@@ -509,7 +509,12 @@ namespace Tricycle.Media.FFmpeg
 
         TimeSpan CalculateEta(TimeSpan timeComplete, TimeSpan totalTime, double speed)
         {
-            return TimeSpan.FromSeconds((totalTime - timeComplete).TotalSeconds / speed);
+            // FFmpeg reports progress with centisecond precision, so an ETA with
+            // sub-millisecond precision is meaningless. Round to milliseconds to
+            // avoid floating-point noise (and to keep the value stable/displayable).
+            double seconds = (totalTime - timeComplete).TotalSeconds / speed;
+
+            return TimeSpan.FromMilliseconds(Math.Round(seconds * 1000));
         }
 
         long CalculateEstimatedTotalSize(double percent, long size)

@@ -404,3 +404,11 @@ ASALocalRun/
 
 # Local History for Visual Studio
 .localhistory/
+
+# Rust
+rust/target/
+rust/target-*/
+**/*.rs.bk
+
+# Downloaded tooling (nuget.exe is fetched by tools/build-windows.ps1)
+nuget.exe
