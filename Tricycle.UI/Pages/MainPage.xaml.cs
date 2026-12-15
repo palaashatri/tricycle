@@ -41,7 +41,9 @@ namespace Tricycle.UI.Pages
                 AppState.IocContainer.GetInstance<IConfigManager<Dictionary<string, JobTemplate>>>(),
                 AppState.IocContainer.GetInstance<IConfigManager<JobTemplate>>(),
                 AppState.IocContainer.GetInstance<ILanguageService>(),
-                AppState.DefaultDestinationDirectory);
+                AppState.DefaultDestinationDirectory,
+                AppState.IocContainer.TryGetInstance<IHardwareEncoderDetector>(),
+                AppState.IocContainer.TryGetInstance<IDiscTitleProvider>());
 
             BindingContext = _viewModel;
         }

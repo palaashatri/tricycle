@@ -14,6 +14,10 @@
             <On Platform="macOS" Value="400" />
             <On Platform="WPF" Value="465" />
         </OnPlatform>
+        <OnPlatform x:Key="VideoPanelHeight" x:TypeArguments="x:Double">
+            <On Platform="macOS" Value="520" />
+            <On Platform="WPF" Value="600" />
+        </OnPlatform>
         <Thickness x:Key="PillMargin">2, 0</Thickness>
     </ContentPage.Resources>
     <StackLayout Spacing="0">
@@ -62,6 +66,14 @@
                                     BackgroundColor="#ff4f00"
                                     IsVisible="{Binding IsSourceHdr}"
                                     Margin="{StaticResource PillMargin}" />
+                        <local:Pill Text="{loc:Translate Key=Hlg}" 
+                                    BackgroundColor="#ff4f00"
+                                    IsVisible="{Binding IsSourceHlg}"
+                                    Margin="{StaticResource PillMargin}" />
+                        <local:Pill Text="{loc:Translate Key=WideGamut}" 
+                                    BackgroundColor="#ff4f00"
+                                    IsVisible="{Binding IsSourceWideGamut}"
+                                    Margin="{StaticResource PillMargin}" />
                     </FlexLayout>
                     <Label Text="{loc:Translate Key=Source}" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
                     <Entry Placeholder="{loc:Translate Key=SourceHint}"
@@ -90,15 +102,63 @@
                             Grid.Row="2" />
                 </Grid>
                 <FlexLayout JustifyContent="SpaceEvenly" Wrap="Wrap">
+                    <local:FramedPanel Title="{loc:Translate Key=DiscTitles}"
+                                       IsVisible="{Binding IsDiscPanelVisible}"
+                                       FlexLayout.Basis="{StaticResource PanelWidth}"
+                                       HeightRequest="{StaticResource PanelHeight}">
+                        <Grid RowSpacing="10" Margin="{StaticResource PanelPadding}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <local:BindablePicker ItemsSource="{Binding DiscTitles}"
+                                                  SelectedItem="{Binding SelectedDiscTitle}"
+                                                  Grid.Row="0" />
+                            <Label Text="{Binding DiscTitleDurationText}"
+                                   FontSize="Micro"
+                                   Grid.Row="1" />
+                            <ListView BackgroundColor="Transparent"
+                                      HasUnevenRows="True"
+                                      SelectionMode="None"
+                                      ItemsSource="{Binding DiscTitleChapters}"
+                                      Grid.Row="2">
+                                <ListView.HeightRequest>
+                                    <OnPlatform x:TypeArguments="x:Double">
+                                        <On Platform="macOS" Value="240" />
+                                        <On Platform="WPF" Value="300" />
+                                    </OnPlatform>
+                                </ListView.HeightRequest>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <ViewCell>
+                                            <Label Text="{Binding .}"
+                                                   FontSize="Micro"
+                                                   LineBreakMode="TailTruncation" />
+                                        </ViewCell>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <Button Text="{loc:Translate Key=AddTitleToQueue}"
+                                    Command="{Binding QueueDiscTitleCommand}"
+                                    Grid.Row="3" />
+                        </Grid>
+                    </local:FramedPanel>
                     <local:FramedPanel Title="{loc:Translate Key=Video}"
                                        FlexLayout.Basis="{StaticResource PanelWidth}"
-                                       HeightRequest="{StaticResource PanelHeight}">            
+                                       HeightRequest="{StaticResource VideoPanelHeight}">            
                         <Grid RowSpacing="20" Margin="{StaticResource PanelPadding}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -136,11 +196,18 @@
                                 </FlexLayout>
                             </StackLayout>
                             <Label Text="{loc:Translate Key=Hdr}" VerticalOptions="Center" Grid.Column="0" Grid.Row="2" />
-                            <Switch IsEnabled="{Binding IsHdrEnabled}"
-                                    IsToggled="{Binding IsHdrChecked}"
-                                    VerticalOptions="Center"
-                                    Grid.Column="1"
-                                    Grid.Row="2" />
+                            <FlexLayout AlignItems="Center" Grid.Column="1" Grid.Row="2">
+                                <Switch IsEnabled="{Binding IsHdrEnabled}"
+                                        IsToggled="{Binding IsHdrChecked}"
+                                        VerticalOptions="Center" />
+                                <Label Text="{loc:Translate Key=Tonemap}"
+                                       FontSize="Micro"
+                                       VerticalOptions="Center"
+                                       Margin="10, 0, 5, 0" />
+                                <Switch IsEnabled="{Binding IsTonemapEnabled}"
+                                        IsToggled="{Binding IsTonemapChecked}"
+                                        VerticalOptions="Center" />
+                            </FlexLayout>
                             <Label Text="{loc:Translate Key=Size}" VerticalOptions="Center" Grid.Column="0" Grid.Row="3" />
                             <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
                                                   ItemsSource="{Binding SizeOptions}"
@@ -246,7 +313,31 @@
                                         IsToggled="{Binding IsForcedSubtitlesChecked}"
                                         VerticalOptions="Center" />
                             </FlexLayout>
-                            
+                            <Label Text="{loc:Translate Key=HardwareAcceleration}" VerticalOptions="Center" Grid.Column="0" Grid.Row="7" />
+                            <StackLayout Grid.Column="1" Grid.Row="7">
+                                <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
+                                                      ItemsSource="{Binding HardwareAccelerationOptions}"
+                                                      SelectedItem="{Binding SelectedHardwareAcceleration}" />
+                                <Label Text="{Binding ResolvedEncoderText}"
+                                       IsVisible="{Binding IsResolvedEncoderVisible}"
+                                       FontSize="Micro" />
+                            </StackLayout>
+                            <Label Text="{loc:Translate Key=Preset}" VerticalOptions="Center" Grid.Column="0" Grid.Row="8" />
+                            <StackLayout Grid.Column="1" Grid.Row="8">
+                                <local:BindablePicker IsEnabled="{Binding IsVideoConfigEnabled}"
+                                                      ItemsSource="{Binding PresetOptions}"
+                                                      SelectedItem="{Binding SelectedPreset}" />
+                                <Label Text="{Binding SelectedPresetDescription}"
+                                       IsVisible="{Binding IsPresetDescriptionVisible}"
+                                       FontSize="Micro" />
+                            </StackLayout>
+                            <Label Text="{loc:Translate Key=WideGamutWarning}"
+                                   TextColor="#ff4f00"
+                                   FontSize="Micro"
+                                   IsVisible="{Binding HasWideGamutWarning}"
+                                   Grid.ColumnSpan="2"
+                                   Grid.Row="9" />
+                             
                         </Grid>
                     </local:FramedPanel>
                     <local:FramedPanel Title="{loc:Translate Key=Audio}"
@@ -448,7 +539,7 @@
                                                     <RowDefinition Height="Auto" />
                                                     <RowDefinition Height="Auto" />
                                                 </Grid.RowDefinitions>
-                                                <Label Text="{Binding SourceName}"
+                                                <Label Text="{Binding DisplayName}"
                                                        FontSize="Micro"
                                                        LineBreakMode="MiddleTruncation"
                                                        Grid.Column="0"

@@ -48,6 +48,24 @@ namespace Tricycle.UI.Tests.ViewModels
         }
 
         [TestMethod]
+        public void DisplaysTheSourceNameWithoutALabel()
+        {
+            var item = CreateItem();
+
+            Assert.IsNull(item.Label);
+            Assert.AreEqual("source.mkv", item.DisplayName);
+        }
+
+        [TestMethod]
+        public void DisplaysTheLabelWhenSet()
+        {
+            var item = new QueueItemViewModel("source.mkv", "destination.mp4", new JobTemplate(), "title01 1/3");
+
+            Assert.AreEqual("title01 1/3", item.Label);
+            Assert.AreEqual("title01 1/3", item.DisplayName);
+        }
+
+        [TestMethod]
         public void StatusTextFollowsTheStatus()
         {
             var item = CreateItem();

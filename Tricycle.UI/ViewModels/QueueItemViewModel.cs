@@ -17,10 +17,16 @@ namespace Tricycle.UI.ViewModels
         QueueStatus _status;
 
         public QueueItemViewModel(string sourceName, string destinationName, JobTemplate settings)
+            : this(sourceName, destinationName, settings, null)
+        {
+        }
+
+        public QueueItemViewModel(string sourceName, string destinationName, JobTemplate settings, string label)
         {
             SourceName = sourceName;
             DestinationName = destinationName;
             Settings = settings;
+            Label = label;
             RemoveCommand = new Command(() => Removed?.Invoke(this), () => CanRemove);
         }
 
@@ -28,6 +34,18 @@ namespace Tricycle.UI.ViewModels
         /// Gets the source file of the job.
         /// </summary>
         public string SourceName { get; }
+
+        /// <summary>
+        /// Gets an optional label shown instead of the source name (for example a
+        /// disc title part such as <c>title01 1/3</c>).
+        /// </summary>
+        public string Label { get; }
+
+        /// <summary>
+        /// Gets the name shown in the queue: <see cref="Label"/> when set, otherwise
+        /// <see cref="SourceName"/>.
+        /// </summary>
+        public string DisplayName => string.IsNullOrWhiteSpace(Label) ? SourceName : Label;
 
         /// <summary>
         /// Gets the destination file planned for the job.

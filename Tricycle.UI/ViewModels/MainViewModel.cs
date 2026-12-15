@@ -10,13 +10,16 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ByteSizeLib;
+using Tricycle.Disc;
 using Tricycle.Globalization;
 using Tricycle.IO;
 using Tricycle.Media;
+using Tricycle.Media.FFmpeg.Encoding;
 using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Jobs;
 using Tricycle.Models.Media;
+using Tricycle.Models.Presets;
 using Tricycle.Models.Templates;
 using Tricycle.UI.Localization;
 using Tricycle.UI.Models;
@@ -33,6 +36,14 @@ namespace Tricycle.UI.ViewModels
         const string DEFAULT_EXTENSION = "mp4";
         const string PLAY_IMAGE = "Images/play.png";
         const string STOP_IMAGE = "Images/stop.png";
+        static readonly HardwareAcceleration[] HARDWARE_ACCELERATION_ORDER =
+        {
+            HardwareAcceleration.Auto,
+            HardwareAcceleration.None,
+            HardwareAcceleration.Nvenc,
+            HardwareAcceleration.Qsv,
+            HardwareAcceleration.VideoToolbox
+        };
         readonly ListItem _originalOption = new ListItem(Strings.Get("SameAsSource"), Guid.NewGuid());
         readonly ListItem _noneOption = new ListItem(Strings.Get("None"), Guid.NewGuid());
 
@@ -55,11 +66,16 @@ namespace Tricycle.UI.ViewModels
         readonly IConfigManager<JobTemplate> _lastUsedSettingsManager;
         readonly ILanguageService _languageService;
         readonly string _defaultDestinationDirectory;
+        readonly IHardwareEncoderDetector _hardwareEncoderDetector;
+        readonly IDiscTitleProvider _discTitleProvider;
 
         bool _isSourceInfoVisible;
         string _sourceDuration;
         string _sourceSize;
         bool _isSourceHdr;
+        bool _isSourceHlg;
+        bool _isSourceWideGamut;
+        bool _hasWideGamutWithoutHdr;
         string _sourceName;
         bool _isVideoConfigEnabled;
         IList<ListItem> _videoFormatOptions;
@@ -72,6 +88,17 @@ namespace Tricycle.UI.ViewModels
         string _maxBitrate = "5000";
         bool _isHdrEnabled;
         bool _isHdrChecked;
+        bool _isTonemapChecked;
+        IList<ListItem> _hardwareAccelerationOptions;
+        ListItem _selectedHardwareAcceleration;
+        string _resolvedEncoderText;
+        EncoderSupport _encoderSupport;
+        IList<ListItem> _presetOptions;
+        ListItem _selectedPreset;
+        IList<DiscTitle> _discTitles;
+        DiscTitle _selectedDiscTitle;
+        IList<string> _discTitleChapters;
+        string _discTitleDurationText;
         IList<ListItem> _sizeOptions;
         ListItem _selectedSize;
         IList<ListItem> _cropOptions;
@@ -147,7 +174,9 @@ namespace Tricycle.UI.ViewModels
                              IConfigManager<Dictionary<string, JobTemplate>> templateManager,
                              IConfigManager<JobTemplate> lastUsedSettingsManager,
                              ILanguageService languageService,
-                             string defaultDestinationDirectory)
+                             string defaultDestinationDirectory,
+                             IHardwareEncoderDetector hardwareEncoderDetector = null,
+                             IDiscTitleProvider discTitleProvider = null)
         {
             _fileBrowser = fileBrowser;
             _folderBrowser = folderBrowser;
@@ -165,6 +194,8 @@ namespace Tricycle.UI.ViewModels
             _lastUsedSettingsManager = lastUsedSettingsManager;
             _languageService = languageService;
             _defaultDestinationDirectory = defaultDestinationDirectory;
+            _hardwareEncoderDetector = hardwareEncoderDetector;
+            _discTitleProvider = discTitleProvider;
 
             _mediaTranscoder.Completed += OnTranscodeCompleted;
             _mediaTranscoder.Failed += OnTranscodeFailed;
@@ -196,12 +227,20 @@ namespace Tricycle.UI.ViewModels
                                             () => HasPendingQueueItems && !_isQueueRunning);
             ClearQueueCommand = new Command(ClearQueue,
                                             () => !_isQueueRunning && QueueItems.Any(i => i.Status != QueueStatus.Running));
+            QueueDiscTitleCommand = new Command(() => QueueDiscTitle(_selectedDiscTitle),
+                                                () => _selectedDiscTitle != null);
 
             ContainerFormatOptions = GetContainerFormatOptions();
             SelectedContainerFormat = ContainerFormatOptions?.FirstOrDefault();
 
             CropOptions = GetCropOptions();
             SelectedCropOption = CropOptions?.FirstOrDefault();
+
+            HardwareAccelerationOptions = GetHardwareAccelerationOptions(null);
+            SelectedHardwareAcceleration = HardwareAccelerationOptions.First(o =>
+                object.Equals(o.Value, HardwareAcceleration.Auto));
+            PresetOptions = GetPresetOptions();
+            SelectedPreset = PresetOptions.FirstOrDefault();
         }
 
         #endregion
@@ -231,8 +270,41 @@ namespace Tricycle.UI.ViewModels
         public bool IsSourceHdr
         {
             get { return _isSourceHdr; }
-            set { SetProperty(ref _isSourceHdr, value); }
+            set
+            {
+                SetProperty(ref _isSourceHdr, value);
+                RaisePropertyChanged(nameof(IsTonemapEnabled));
+            }
         }
+
+        public bool IsSourceHlg
+        {
+            get { return _isSourceHlg; }
+            private set { SetProperty(ref _isSourceHlg, value); }
+        }
+
+        public bool IsSourceWideGamut
+        {
+            get { return _isSourceWideGamut; }
+            private set { SetProperty(ref _isSourceWideGamut, value); }
+        }
+
+        public bool HasWideGamutWithoutHdr
+        {
+            get { return _hasWideGamutWithoutHdr; }
+            private set
+            {
+                SetProperty(ref _hasWideGamutWithoutHdr, value);
+                RaisePropertyChanged(nameof(HasWideGamutWarning));
+                RaisePropertyChanged(nameof(IsTonemapEnabled));
+            }
+        }
+
+        /// <summary>
+        /// Gets whether the source uses a wide colour gamut without HDR metadata.
+        /// Such content needs tone mapping to look right as BT.709 SDR.
+        /// </summary>
+        public bool HasWideGamutWarning => _hasWideGamutWithoutHdr;
 
         public string SourceName
         {
@@ -250,6 +322,7 @@ namespace Tricycle.UI.ViewModels
                 RaisePropertyChanged(nameof(IsAutocropEnabled));
                 RaisePropertyChanged(nameof(IsForcedSubtitlesEnabled));
                 RaisePropertyChanged(nameof(IsBitrateLimitEntryEnabled));
+                RaisePropertyChanged(nameof(IsTonemapEnabled));
             }
         }
 
@@ -272,6 +345,8 @@ namespace Tricycle.UI.ViewModels
                     _tricycleConfig.Video.Codecs.TryGetValue((VideoFormat)_selectedVideoFormat.Value, out var codec)
                     ? codec.QualitySteps
                     : DEFAULT_STEP_COUNT;
+
+                UpdateHardwareAccelerationOptions();
             }
         }
 
@@ -326,8 +401,99 @@ namespace Tricycle.UI.ViewModels
         public bool IsHdrChecked
         {
             get { return _isHdrChecked; }
-            set { SetProperty(ref _isHdrChecked, value); }
+            set
+            {
+                bool changed = _isHdrChecked != value;
+
+                SetProperty(ref _isHdrChecked, value);
+
+                if (changed && (_primaryVideoStream?.IsHdr == true))
+                {
+                    IsTonemapChecked = !value;
+                }
+            }
         }
+
+        /// <summary>
+        /// Gets or sets whether the output is tone mapped to BT.709 SDR.
+        /// </summary>
+        public bool IsTonemapChecked
+        {
+            get { return _isTonemapChecked; }
+            set { SetProperty(ref _isTonemapChecked, value); }
+        }
+
+        /// <summary>
+        /// Gets whether tone mapping can apply to this source (HDR or wide gamut).
+        /// </summary>
+        public bool IsTonemapEnabled => _isVideoConfigEnabled && (_isSourceHdr || _hasWideGamutWithoutHdr);
+
+        /// <summary>
+        /// Gets the hardware acceleration choices. Unsupported ones are marked in
+        /// their name for the current codec.
+        /// </summary>
+        public IList<ListItem> HardwareAccelerationOptions
+        {
+            get { return _hardwareAccelerationOptions; }
+            private set { SetProperty(ref _hardwareAccelerationOptions, value); }
+        }
+
+        public ListItem SelectedHardwareAcceleration
+        {
+            get { return _selectedHardwareAcceleration; }
+            set
+            {
+                SetProperty(ref _selectedHardwareAcceleration, value);
+                UpdateResolvedEncoder();
+            }
+        }
+
+        /// <summary>
+        /// Gets the encoder that will be used for the current codec and hardware
+        /// choice (for example <c>Encoder: hevc_nvenc</c>).
+        /// </summary>
+        public string ResolvedEncoderText
+        {
+            get { return _resolvedEncoderText; }
+            private set
+            {
+                SetProperty(ref _resolvedEncoderText, value);
+                RaisePropertyChanged(nameof(IsResolvedEncoderVisible));
+            }
+        }
+
+        public bool IsResolvedEncoderVisible => !string.IsNullOrWhiteSpace(_resolvedEncoderText);
+
+        /// <summary>
+        /// Gets the content preset choices: None followed by the presets of
+        /// <see cref="ContentPresetLibrary.Default"/>.
+        /// </summary>
+        public IList<ListItem> PresetOptions
+        {
+            get { return _presetOptions; }
+            private set { SetProperty(ref _presetOptions, value); }
+        }
+
+        public ListItem SelectedPreset
+        {
+            get { return _selectedPreset; }
+            set
+            {
+                SetProperty(ref _selectedPreset, value);
+                RaisePropertyChanged(nameof(SelectedPresetDescription));
+                RaisePropertyChanged(nameof(IsPresetDescriptionVisible));
+                RaisePropertyChanged(nameof(IsPresetAudioCopy));
+            }
+        }
+
+        public string SelectedPresetDescription => GetSelectedContentPreset()?.Description;
+
+        public bool IsPresetDescriptionVisible => !string.IsNullOrWhiteSpace(SelectedPresetDescription);
+
+        /// <summary>
+        /// Gets whether the selected preset copies the audio tracks untouched.
+        /// </summary>
+        public bool IsPresetAudioCopy => GetSelectedContentPreset()?.AudioBehavior == PresetAudioBehavior.Copy;
 
         public IList<ListItem> SizeOptions
         {
@@ -654,6 +820,60 @@ namespace Tricycle.UI.ViewModels
         public bool IsSourceOptionsVisible => _sourceOptions?.Count > 1;
 
         /// <summary>
+        /// Gets the titles found when the source is a DVD or Blu-ray folder.
+        /// </summary>
+        public IList<DiscTitle> DiscTitles
+        {
+            get { return _discTitles; }
+            private set
+            {
+                SetProperty(ref _discTitles, value);
+                RaisePropertyChanged(nameof(HasDiscTitles));
+                RaisePropertyChanged(nameof(IsDiscPanelVisible));
+            }
+        }
+
+        public bool HasDiscTitles => _discTitles?.Count > 0;
+
+        public bool IsDiscPanelVisible => HasDiscTitles;
+
+        /// <summary>
+        /// Gets or sets the selected disc title. Selecting a title shows its
+        /// chapters and queues each of its files.
+        /// </summary>
+        public DiscTitle SelectedDiscTitle
+        {
+            get { return _selectedDiscTitle; }
+            set
+            {
+                if (object.Equals(_selectedDiscTitle, value))
+                {
+                    return;
+                }
+
+                _selectedDiscTitle = value;
+                RaisePropertyChanged();
+                UpdateDiscTitleDetails();
+                QueueDiscTitle(value);
+                ((Command)QueueDiscTitleCommand).ChangeCanExecute();
+            }
+        }
+
+        public IList<string> DiscTitleChapters
+        {
+            get { return _discTitleChapters; }
+            private set { SetProperty(ref _discTitleChapters, value); }
+        }
+
+        public string DiscTitleDurationText
+        {
+            get { return _discTitleDurationText; }
+            private set { SetProperty(ref _discTitleDurationText, value); }
+        }
+
+        public ICommand QueueDiscTitleCommand { get; }
+
+        /// <summary>
         /// Gets the jobs in the queue. The queue is in-memory only.
         /// </summary>
         public ObservableCollection<QueueItemViewModel> QueueItems => _queueItems;
@@ -729,6 +949,11 @@ namespace Tricycle.UI.ViewModels
 
         void LoadSourceOptions(string source)
         {
+            if (TryOpenDiscSource(source))
+            {
+                return;
+            }
+
             var files = SourceExpander.Expand(source, _fileSystem);
 
             if (files.Count == 0)
@@ -983,6 +1208,13 @@ namespace Tricycle.UI.ViewModels
 
         async Task OpenSource(string fileName)
         {
+            if (TryOpenDiscSource(fileName))
+            {
+                return;
+            }
+
+            ClearDiscTitles();
+
             Command startCommand = (Command)StartCommand;
             Command previewCommand = (Command)PreviewCommand;
 
@@ -1023,6 +1255,12 @@ namespace Tricycle.UI.ViewModels
                                                           _cropParameters);
                 _isInterlaced = await _interlaceDetector.Detect(_sourceInfo);
 
+                if (_hardwareEncoderDetector != null)
+                {
+                    _encoderSupport = await _hardwareEncoderDetector.DetectAsync();
+                    UpdateHardwareAccelerationOptions();
+                }
+
                 ProcessConfig(_tricycleConfig);
                 IsContainerFormatEnabled = true;
                 DestinationName = GetDefaultDestinationName(_sourceInfo, _defaultExtension);
@@ -1041,6 +1279,7 @@ namespace Tricycle.UI.ViewModels
             DisplaySourceInfo(_sourceInfo, _primaryVideoStream, _isInterlaced);
             ValidateTimeRange();
             PopulateVideoOptions(_primaryVideoStream, _croppedDimensions);
+            SelectRecommendedPreset(_sourceInfo);
             PopulateSubtitleOptions(_sourceInfo);
             IsVideoConfigEnabled = _sourceInfo != null;
             IsAudioOutputsVisible = false;
@@ -1089,7 +1328,7 @@ namespace Tricycle.UI.ViewModels
                 SourceDuration = string.Format("{0:00}:{1:00}:{2:00}",
                     duration.Hours, duration.Minutes, duration.Seconds);
                 SourceSize = GetSizeName(videoStream.Dimensions, isInterlaced);
-                IsSourceHdr = videoStream.DynamicRange == DynamicRange.High;
+                IsSourceHdr = videoStream?.IsHdr == true;
                 IsSourceInfoVisible = true;
             }
             else
@@ -1129,7 +1368,7 @@ namespace Tricycle.UI.ViewModels
         {
             if (videoStream != null)
             {
-                IsHdrEnabled = videoStream.DynamicRange == DynamicRange.High;
+                IsHdrEnabled = videoStream.IsHdr;
                 IsHdrChecked = _isHdrEnabled;
                 SizeOptions = GetSizeOptions(videoStream.Dimensions);
                 SelectedSize = SizeOptions?.FirstOrDefault();
@@ -1152,14 +1391,27 @@ namespace Tricycle.UI.ViewModels
                 IsAutocropChecked = false;
             }
 
+            UpdateSourceColor(videoStream);
+
+            // Wide gamut content without HDR metadata is tone mapped by default so
+            // it does not look washed out as BT.709 SDR.
+            IsTonemapChecked = (IsSourceHdr && !IsHdrChecked) || HasWideGamutWithoutHdr;
+
             PopulateAspectRatioOptions(videoStream, croppedDimensions, IsAutocropChecked);
+        }
+
+        void UpdateSourceColor(VideoStreamInfo videoStream)
+        {
+            IsSourceHlg = videoStream?.Color?.IsHlgTransfer() == true;
+            IsSourceWideGamut = videoStream?.IsWideColorGamut == true;
+            HasWideGamutWithoutHdr = videoStream?.HasWideGamutWithoutHdr == true;
         }
 
         bool IsHdrSupported(ListItem selectedFormat, VideoStreamInfo videoStream)
         {
             return (selectedFormat != null) &&
                 VideoUtility.SupportsHdr((VideoFormat)selectedFormat.Value) &&
-                object.Equals(videoStream?.DynamicRange, DynamicRange.High);
+                (videoStream?.IsHdr == true);
         }
 
         IList<ListItem> GetSizeOptions(Dimensions sourceDimensions)
@@ -1689,14 +1941,14 @@ namespace Tricycle.UI.ViewModels
             }
         }
 
-        void AddQueueItem(string sourceName, string destinationName, JobTemplate settings)
+        void AddQueueItem(string sourceName, string destinationName, JobTemplate settings, string label = null)
         {
             if (string.IsNullOrWhiteSpace(sourceName))
             {
                 return;
             }
 
-            var item = new QueueItemViewModel(sourceName, destinationName, settings);
+            var item = new QueueItemViewModel(sourceName, destinationName, settings, label);
 
             item.Removed += OnQueueItemRemoved;
             _queueItems.Add(item);
@@ -2051,7 +2303,9 @@ namespace Tricycle.UI.ViewModels
                 CopyHdrMetadata = IsHdrChecked,
                 Deinterlace = GetDeinterlaceFlag(_isInterlaced),
                 Denoise = IsDenoiseChecked,
-                Tonemap = IsSourceHdr && !IsHdrChecked,
+                Tonemap = IsTonemapChecked,
+                HardwareAcceleration = GetSelectedHardwareAcceleration(),
+                Preset = GetSelectedContentPreset(),
                 Tag = codec?.Tag
             };
         }
@@ -2523,7 +2777,8 @@ namespace Tricycle.UI.ViewModels
                              : null,
                 Quality = CalculateQuality(codec, (decimal)Quality),
                 MaxBitrate = GetMaxBitrate(),
-                SizePreset = SelectedSize != _originalOption ? SelectedSize?.ToString() : null
+                SizePreset = SelectedSize != _originalOption ? SelectedSize?.ToString() : null,
+                HardwareAcceleration = GetSelectedHardwareAcceleration()
             };
         }
 
@@ -2677,6 +2932,14 @@ namespace Tricycle.UI.ViewModels
             IsAutocropChecked = video.CropBars && HasBars(_primaryVideoStream.Dimensions, _croppedDimensions);
             SelectedAspectRatio = GetClosestAspectRatio(video.AspectRatioPreset);
             IsDenoiseChecked = video.Denoise;
+
+            var hardwareAcceleration = HardwareAccelerationOptions?.FirstOrDefault(o =>
+                object.Equals(o.Value, video.HardwareAcceleration));
+
+            if (hardwareAcceleration != null)
+            {
+                SelectedHardwareAcceleration = hardwareAcceleration;
+            }
         }
 
         decimal GetQualityPercent(VideoFormat format, decimal quality)
@@ -2820,6 +3083,288 @@ namespace Tricycle.UI.ViewModels
                 }
             }
         }
+
+        #region Hardware acceleration, presets and discs
+
+        IList<ListItem> GetHardwareAccelerationOptions(EncoderSupport encoderSupport)
+        {
+            VideoFormat? format = _selectedVideoFormat?.Value is VideoFormat value
+                                  ? value
+                                  : (VideoFormat?)null;
+            var result = new List<ListItem>();
+
+            foreach (var acceleration in HARDWARE_ACCELERATION_ORDER)
+            {
+                string name = GetHardwareAccelerationName(acceleration);
+
+                if ((encoderSupport != null) && format.HasValue &&
+                    (acceleration != HardwareAcceleration.Auto) &&
+                    (encoderSupport.Select(format.Value, acceleration) == null))
+                {
+                    name += " " + Strings.Get("Unavailable");
+                }
+
+                result.Add(new ListItem(name, acceleration));
+            }
+
+            return result;
+        }
+
+        string GetHardwareAccelerationName(HardwareAcceleration acceleration)
+        {
+            switch (acceleration)
+            {
+                case HardwareAcceleration.Nvenc:
+                    return Strings.Get("Nvenc");
+                case HardwareAcceleration.Qsv:
+                    return Strings.Get("QuickSync");
+                case HardwareAcceleration.VideoToolbox:
+                    return Strings.Get("VideoToolbox");
+                case HardwareAcceleration.None:
+                    return Strings.Get("None");
+                case HardwareAcceleration.Auto:
+                default:
+                    return Strings.Get("Auto");
+            }
+        }
+
+        void UpdateHardwareAccelerationOptions()
+        {
+            var selected = GetSelectedHardwareAcceleration();
+
+            HardwareAccelerationOptions = GetHardwareAccelerationOptions(_encoderSupport);
+            SelectedHardwareAcceleration =
+                HardwareAccelerationOptions?.FirstOrDefault(o => object.Equals(o.Value, selected))
+                ?? HardwareAccelerationOptions?.FirstOrDefault();
+        }
+
+        HardwareAcceleration GetSelectedHardwareAcceleration()
+        {
+            return _selectedHardwareAcceleration?.Value is HardwareAcceleration acceleration
+                   ? acceleration
+                   : HardwareAcceleration.Auto;
+        }
+
+        void UpdateResolvedEncoder()
+        {
+            ResolvedEncoderText = GetResolvedEncoderText();
+        }
+
+        string GetResolvedEncoderText()
+        {
+            if ((_encoderSupport == null) || !(_selectedVideoFormat?.Value is VideoFormat format))
+            {
+                return null;
+            }
+
+            var encoder = _encoderSupport.Select(format, GetSelectedHardwareAcceleration());
+
+            if (encoder.HasValue)
+            {
+                return Strings.Format("ResolvedEncoder", encoder.Value.GetName());
+            }
+
+            return Strings.Format("ResolvedEncoderFallback",
+                                  HardwareEncoderExtensions.GetSoftwareEncoder(format).GetName());
+        }
+
+        IList<ListItem> GetPresetOptions()
+        {
+            var result = new List<ListItem>()
+            {
+                new ListItem(Strings.Get("None"), null)
+            };
+
+            result.AddRange(ContentPresetLibrary.Default.Presets.Select(p => new ListItem(p.Name, p)));
+
+            return result;
+        }
+
+        void SelectRecommendedPreset(MediaInfo mediaInfo)
+        {
+            ContentPreset recommended = mediaInfo == null
+                                        ? null
+                                        : ContentPresetLibrary.Default.RecommendPreset(mediaInfo);
+
+            SelectedPreset = PresetOptions?.FirstOrDefault(o => object.Equals(o.Value, recommended))
+                             ?? PresetOptions?.FirstOrDefault();
+        }
+
+        ContentPreset GetSelectedContentPreset()
+        {
+            return _selectedPreset?.Value as ContentPreset;
+        }
+
+        bool TryOpenDiscSource(string path)
+        {
+            if ((_discTitleProvider == null) || string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            DiscKind? kind;
+
+            try
+            {
+                kind = _discTitleProvider.Detect(path);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"Failed to detect a disc at \"{path}\": {ex.Message}");
+                Debug.WriteLine(ex.StackTrace);
+
+                return false;
+            }
+
+            if (!kind.HasValue)
+            {
+                return false;
+            }
+
+            OpenDiscSource(path);
+
+            return true;
+        }
+
+        void OpenDiscSource(string path)
+        {
+            ClearSourceOptions();
+            ClearDiscTitles();
+            ClearAudioOutputs();
+
+            SourceName = path;
+            IsSourceInfoVisible = false;
+            IsVideoConfigEnabled = false;
+            IsContainerFormatEnabled = false;
+            IsAudioOutputsVisible = true;
+            DestinationName = null;
+            _sourceInfo = null;
+            _primaryVideoStream = null;
+            _isStartEnabled = false;
+
+            IReadOnlyList<DiscTitle> titles = null;
+            Exception error = null;
+
+            IsSpinnerVisible = true;
+            Status = Strings.Get("ReadingDisc");
+
+            try
+            {
+                titles = _discTitleProvider.EnumerateTitles(path);
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+                Trace.WriteLine($"Failed to read the disc at \"{path}\": {ex.Message}");
+                Debug.WriteLine(ex.StackTrace);
+            }
+
+            IsSpinnerVisible = false;
+            Status = string.Empty;
+
+            if (error != null)
+            {
+                _appManager.Alert(Strings.Get("DiscError"),
+                                  Strings.Format("DiscErrorMessage", error.Message),
+                                  Severity.Warning);
+            }
+            else if (titles?.Count > 0)
+            {
+                DiscTitles = titles.ToList();
+                _selectedDiscTitle = DiscTitles[0];
+                RaisePropertyChanged(nameof(SelectedDiscTitle));
+                UpdateDiscTitleDetails();
+                ((Command)QueueDiscTitleCommand).ChangeCanExecute();
+            }
+            else
+            {
+                _appManager.Alert(Strings.Get("DiscError"),
+                                  Strings.Get("DiscNoTitlesMessage"),
+                                  Severity.Warning);
+            }
+
+            ((Command)StartCommand).ChangeCanExecute();
+            ((Command)PreviewCommand).ChangeCanExecute();
+            UpdateQueueCommands();
+            _appManager.RaiseReady();
+            _appManager.RaiseSourceSelected(false);
+        }
+
+        void ClearDiscTitles()
+        {
+            if ((_discTitles == null) && (_selectedDiscTitle == null))
+            {
+                return;
+            }
+
+            _selectedDiscTitle = null;
+            DiscTitles = null;
+            DiscTitleChapters = null;
+            DiscTitleDurationText = null;
+            RaisePropertyChanged(nameof(SelectedDiscTitle));
+            ((Command)QueueDiscTitleCommand).ChangeCanExecute();
+        }
+
+        void UpdateDiscTitleDetails()
+        {
+            var title = _selectedDiscTitle;
+
+            DiscTitleDurationText = title?.Duration.HasValue == true
+                                    ? Strings.Format("DiscTitleDuration", FormatDuration(title.Duration.Value))
+                                    : string.Empty;
+            DiscTitleChapters = title?.Chapters?
+                                     .Select((chapter, index) => FormatDiscChapter(chapter, index + 1))
+                                     .ToList();
+        }
+
+        string FormatDiscChapter(Chapter chapter, int number)
+        {
+            return Strings.Format("DiscChapter", number, chapter.Title, FormatDuration(chapter.Start));
+        }
+
+        static string FormatDuration(TimeSpan duration)
+        {
+            return duration.TotalHours >= 1
+                   ? string.Format("{0:00}:{1:00}:{2:00}",
+                                   (int)duration.TotalHours,
+                                   duration.Minutes,
+                                   duration.Seconds)
+                   : string.Format("{0:00}:{1:00}", duration.Minutes, duration.Seconds);
+        }
+
+        void QueueDiscTitle(DiscTitle title)
+        {
+            if (title == null)
+            {
+                return;
+            }
+
+            var files = title.Files?.ToList() ?? new List<string>();
+
+            if (files.Count == 0)
+            {
+                _appManager.Alert(Strings.Get("DiscTitleEmpty"),
+                                  Strings.Format("DiscTitleEmptyMessage", title.Id),
+                                  Severity.Warning);
+
+                return;
+            }
+
+            for (int i = 0; i < files.Count; i++)
+            {
+                AddQueueItem(files[i],
+                             GetDefaultDestinationName(files[i]),
+                             null,
+                             GetDiscTitlePartLabel(title, i + 1, files.Count));
+            }
+        }
+
+        string GetDiscTitlePartLabel(DiscTitle title, int part, int count)
+        {
+            return Strings.Format("DiscTitlePartLabel", title.Id, part, count);
+        }
+
+        #endregion
 
         void EnableControls(bool isEnabled)
         {

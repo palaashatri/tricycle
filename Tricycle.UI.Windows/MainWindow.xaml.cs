@@ -315,6 +315,8 @@ namespace Tricycle.UI.Windows
             _templateManager.ConfigChanged += config => PopulateTemplateMenu();
 
             var ffmpegArgumentGenerator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var hardwareEncoderDetector = new FfmpegHardwareEncoderDetector(ffmpegFileName, processRunner);
+            var encoderSupport = hardwareEncoderDetector.DetectAsync().GetAwaiter().GetResult();
             
             AppState.IocContainer = new Container(_ =>
             {
@@ -325,6 +327,8 @@ namespace Tricycle.UI.Windows
                 _.For<IFileBrowser>().Use<FileBrowser>();
                 _.For<IFolderBrowser>().Use<FolderBrowser>();
                 _.For<IProcessUtility>().Use(ProcessUtility.Self);
+                _.For<IHardwareEncoderDetector>().Use(hardwareEncoderDetector);
+                _.For<IDiscTitleProvider>().Use<DiscTitleProvider>();
                 _.For<IMediaInspector>().Use(new MediaInspector(Path.Combine(ffmpegPath, "ffprobe.exe"),
                                                                 processRunner,
                                                                 ProcessUtility.Self,
@@ -341,7 +345,8 @@ namespace Tricycle.UI.Windows
                 _.For<IMediaTranscoder>().Use(new MediaTranscoder(ffmpegFileName,
                                                                   processCreator,
                                                                   ffmpegConfigManager,
-                                                                  ffmpegArgumentGenerator));
+                                                                  ffmpegArgumentGenerator,
+                                                                  encoderSupport));
                 _.For<IDevice>().Use(DeviceWrapper.Self);
                 _.For<IAppManager>().Use(_appManager);
                 _.For<IPreviewImageGenerator>().Use(new PreviewImageGenerator(ffmpegFileName,
