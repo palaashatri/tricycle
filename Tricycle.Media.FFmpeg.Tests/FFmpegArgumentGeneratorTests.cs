@@ -245,6 +245,123 @@ namespace Tricycle.Media.FFmpeg.Tests
             StringAssert.Contains(actual, "-t 00:20");
         }
 
+        [TestMethod]
+        public void GenerateArgumentsIncludesNvencQualityOptions()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mkv",
+                Streams = new MappedStream[]
+                {
+                    new MappedVideoStream(new StreamInput(0, 0))
+                    {
+                        Codec = new NvencCodec("hevc_nvenc")
+                        {
+                            Preset = "p5",
+                            RateControl = "vbr",
+                            ConstantQuality = 20,
+                            Bitrate = "0"
+                        }
+                    }
+                }
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-c:v:0 hevc_nvenc");
+            StringAssert.Contains(actual, "-preset p5");
+            StringAssert.Contains(actual, "-rc vbr");
+            StringAssert.Contains(actual, "-cq 20");
+            StringAssert.Contains(actual, "-b:v 0");
+        }
+
+        [TestMethod]
+        public void GenerateArgumentsIncludesQsvQualityOptions()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mkv",
+                Streams = new MappedStream[]
+                {
+                    new MappedVideoStream(new StreamInput(0, 0))
+                    {
+                        Codec = new QsvCodec("h264_qsv")
+                        {
+                            Preset = "fast",
+                            GlobalQuality = 22
+                        }
+                    }
+                }
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-c:v:0 h264_qsv");
+            StringAssert.Contains(actual, "-preset fast");
+            StringAssert.Contains(actual, "-global_quality 22");
+        }
+
+        [TestMethod]
+        public void GenerateArgumentsIncludesVideoToolboxQualityOptions()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mkv",
+                Streams = new MappedStream[]
+                {
+                    new MappedVideoStream(new StreamInput(0, 0))
+                    {
+                        Codec = new VideoToolboxCodec("hevc_videotoolbox")
+                        {
+                            Quality = 18
+                        }
+                    }
+                }
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-c:v:0 hevc_videotoolbox");
+            StringAssert.Contains(actual, "-q:v 18");
+        }
+
+        [TestMethod]
+        public void GenerateArgumentsIncludesStreamLevelColorTags()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mkv",
+                Streams = new MappedStream[]
+                {
+                    new MappedVideoStream(new StreamInput(0, 0))
+                    {
+                        Codec = new X265Codec("libx265"),
+                        ColorPrimaries = "bt2020",
+                        ColorTransfer = "smpte2084",
+                        ColorSpace = "bt2020nc",
+                        ColorRange = "tv"
+                    }
+                }
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-color_primaries:v:0 bt2020");
+            StringAssert.Contains(actual, "-color_trc:v:0 smpte2084");
+            StringAssert.Contains(actual, "-colorspace:v:0 bt2020nc");
+            StringAssert.Contains(actual, "-color_range:v:0 tv");
+            // Colour tags must not leak into x265-only parameters.
+            Assert.IsFalse(actual.Contains("-x265-params"));
+        }
+
         #endregion
     }
 }

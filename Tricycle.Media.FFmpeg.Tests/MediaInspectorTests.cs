@@ -32,7 +32,10 @@ namespace Tricycle.Media.FFmpeg.Tests
                     Width = 3840,
                     Height = 2160,
                     PixFmt = "yuv420p10le",
+                    ColorPrimaries = "bt2020",
                     ColorTransfer = "smpte2084",
+                    ColorSpace = "bt2020nc",
+                    ColorRange = "tv",
                     Tags = new Dictionary<string, string>()
                     {
                         { "language", "eng" }
@@ -221,6 +224,80 @@ namespace Tricycle.Media.FFmpeg.Tests
             }
         };
 
+        static readonly Output FILE_OUTPUT_4 = new Output()
+        {
+            Streams = new Stream[]
+            {
+                new Stream()
+                {
+                    Index = 0,
+                    CodecName = "hevc",
+                    CodecLongName = "H.265 / HEVC (High Efficiency Video Coding)",
+                    CodecType = "video",
+                    Width = 1920,
+                    Height = 1080,
+                    PixFmt = "yuv420p10le",
+                    ColorPrimaries = "bt2020",
+                    ColorTransfer = "arib-std-b67",
+                    ColorSpace = "bt2020nc",
+                    ColorRange = "tv",
+                    Tags = new Dictionary<string, string>()
+                    {
+                        { "language", "eng" }
+                    }
+                }
+            },
+            Format = new Format()
+            {
+                FormatName = "matroska,webm",
+                FormatLongName = "Matroska / WebM",
+                Duration = "1200.000000"
+            }
+        };
+        static readonly Output FILE_OUTPUT_5 = new Output()
+        {
+            Streams = new Stream[]
+            {
+                new Stream()
+                {
+                    Index = 0,
+                    CodecName = "h264",
+                    CodecLongName = "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+                    CodecType = "video",
+                    Width = 1920,
+                    Height = 1080,
+                    PixFmt = "yuv420p",
+                    ColorPrimaries = "bt2020",
+                    ColorTransfer = "bt709",
+                    ColorSpace = "bt2020nc",
+                    ColorRange = "tv",
+                    Tags = new Dictionary<string, string>()
+                    {
+                        { "language", "und" }
+                    }
+                }
+            },
+            Format = new Format()
+            {
+                FormatName = "mov,mp4,m4a,3gp,3g2,mj2",
+                FormatLongName = "QuickTime / MOV",
+                Duration = "600.000000"
+            }
+        };
+        static readonly FrameOutput FRAME_OUTPUT_WITHOUT_METADATA = new FrameOutput()
+        {
+            Frames = new Frame[]
+            {
+                new Frame()
+                {
+                    MediaType = "video",
+                    StreamIndex = 0,
+                    ColorTransfer = "arib-std-b67",
+                    SideDataList = new SideData[0]
+                }
+            }
+        };
+
         #endregion
 
         #region Test Methods
@@ -286,6 +363,13 @@ namespace Tricycle.Media.FFmpeg.Tests
             Assert.AreEqual(new Dimensions(3840, 2160), videoStream.Dimensions);
             Assert.AreEqual(DynamicRange.High, videoStream.DynamicRange);
             Assert.AreEqual(10, videoStream.BitDepth);
+            Assert.IsNotNull(videoStream.Color);
+            Assert.AreEqual("bt2020", videoStream.Color.Primaries);
+            Assert.AreEqual("smpte2084", videoStream.Color.Transfer);
+            Assert.AreEqual("bt2020nc", videoStream.Color.Space);
+            Assert.AreEqual("tv", videoStream.Color.Range);
+            Assert.IsTrue(videoStream.IsHdr);
+            Assert.IsTrue(videoStream.IsWideColorGamut);
 
             var displayProperties = videoStream.MasterDisplayProperties;
 
@@ -457,6 +541,65 @@ namespace Tricycle.Media.FFmpeg.Tests
             Assert.IsInstanceOfType(stream, typeof(AudioStreamInfo));
             Assert.AreEqual(AudioFormat.Ac3, ((AudioStreamInfo)stream).Format);
             Assert.AreEqual(2, ((AudioStreamInfo)stream).ChannelCount);
+
+            #endregion
+
+            #region Test MKV with HLG
+
+            fileName = "/Users/fred/Documents/hlg.mkv";
+            escapedFileName = "escaped 4";
+            outputText = Guid.NewGuid().ToString();
+            frameText = Guid.NewGuid().ToString();
+
+            processUtility.EscapeFilePath(fileName).Returns(escapedFileName);
+            processRunner.Run(ffprobeFileName,
+                              Arg.Is<string>(s => Regex.IsMatch(s, argPattern1 + escapedFileName)),
+                              timeout)
+                         .Returns(new ProcessResult() { OutputData = outputText });
+            serializer.Deserialize<Output>(outputText).Returns(FILE_OUTPUT_4);
+            processRunner.Run(ffprobeFileName,
+                              Arg.Is<string>(s => Regex.IsMatch(s, argPattern2 + escapedFileName)),
+                              timeout)
+                         .Returns(new ProcessResult() { OutputData = frameText });
+            serializer.Deserialize<FrameOutput>(frameText).Returns(FRAME_OUTPUT_WITHOUT_METADATA);
+
+            info = await inspector.Inspect(fileName);
+
+            Assert.IsNotNull(info);
+
+            videoStream = (VideoStreamInfo)info.Streams[0];
+
+            Assert.AreEqual(DynamicRange.High, videoStream.DynamicRange);
+            Assert.IsTrue(videoStream.Color.IsHlgTransfer());
+            // HLG has no mastering-display metadata by design and must not be demoted.
+            Assert.IsNull(videoStream.MasterDisplayProperties);
+
+            #endregion
+
+            #region Test wide gamut SDR
+
+            fileName = "/Users/fred/Documents/wide-gamut.m4v";
+            escapedFileName = "escaped 5";
+            outputText = Guid.NewGuid().ToString();
+
+            processUtility.EscapeFilePath(fileName).Returns(escapedFileName);
+            processRunner.Run(ffprobeFileName,
+                              Arg.Is<string>(s => Regex.IsMatch(s, argPattern1 + escapedFileName)),
+                              timeout)
+                         .Returns(new ProcessResult() { OutputData = outputText });
+            serializer.Deserialize<Output>(outputText).Returns(FILE_OUTPUT_5);
+
+            info = await inspector.Inspect(fileName);
+
+            Assert.IsNotNull(info);
+
+            videoStream = (VideoStreamInfo)info.Streams[0];
+
+            Assert.AreEqual(DynamicRange.Standard, videoStream.DynamicRange);
+            Assert.IsTrue(videoStream.IsWideColorGamut);
+            Assert.IsTrue(videoStream.HasWideGamutWithoutHdr);
+            Assert.IsTrue(videoStream.RequiresToneMapping);
+            Assert.AreEqual("bt2020", videoStream.Color.Primaries);
 
             #endregion
 

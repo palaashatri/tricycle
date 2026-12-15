@@ -6,11 +6,14 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
 using Tricycle.Diagnostics;
 using Tricycle.IO;
+using Tricycle.Media.FFmpeg.Encoding;
 using Tricycle.Media.FFmpeg.Models.Config;
 using Tricycle.Media.FFmpeg.Models.Jobs;
 using Tricycle.Models;
 using Tricycle.Models.Jobs;
 using Tricycle.Models.Media;
+using Tricycle.Models.Presets;
+using HardwareAcceleration = Tricycle.Models.Config.HardwareAcceleration;
 
 namespace Tricycle.Media.FFmpeg.Tests
 {
@@ -364,25 +367,18 @@ namespace Tricycle.Media.FFmpeg.Tests
 
             _transcoder.Start(_transcodeJob);
 
-            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as X265Codec;
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt2020", stream.ColorPrimaries);
+            Assert.AreEqual("smpte2084", stream.ColorTransfer);
+            Assert.AreEqual("bt2020nc", stream.ColorSpace);
+            Assert.AreEqual("tv", stream.ColorRange);
+
+            var codec = stream.Codec as X265Codec;
 
             Assert.IsNotNull(codec);
-            Assert.AreEqual(3, codec.Options?.Count);
-
-            var option = codec.Options.FirstOrDefault(o => o.Name == "colorprim");
-
-            Assert.IsNotNull(option);
-            Assert.AreEqual("bt2020", option.Value);
-
-            option = codec.Options.FirstOrDefault(o => o.Name == "colormatrix");
-
-            Assert.IsNotNull(option);
-            Assert.AreEqual("bt2020nc", option.Value);
-
-            option = codec.Options.FirstOrDefault(o => o.Name == "transfer");
-
-            Assert.IsNotNull(option);
-            Assert.AreEqual("smpte2084", option.Value);
+            Assert.AreEqual(0, codec.Options?.Count);
         }
 
         [TestMethod]
@@ -410,7 +406,7 @@ namespace Tricycle.Media.FFmpeg.Tests
             var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as X265Codec;
 
             Assert.IsNotNull(codec);
-            Assert.AreEqual(5, codec.Options?.Count);
+            Assert.AreEqual(2, codec.Options?.Count);
 
             var option = codec.Options.FirstOrDefault(o => o.Name == "master-display");
 
@@ -421,6 +417,12 @@ namespace Tricycle.Media.FFmpeg.Tests
 
             Assert.IsNotNull(option);
             Assert.AreEqual("\"1000,400\"", option.Value);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt2020", stream.ColorPrimaries);
+            Assert.AreEqual("smpte2084", stream.ColorTransfer);
         }
 
         [TestMethod]
@@ -779,5 +781,392 @@ namespace Tricycle.Media.FFmpeg.Tests
 
             _process.Received().Dispose();
         }
+
+        #region Hardware acceleration
+
+        MediaTranscoder CreateTranscoder(params HardwareEncoder[] encoders)
+        {
+            return new MediaTranscoder(_ffmpegFileName,
+                                       () => _process,
+                                       _configManager,
+                                       _argumentGenerator,
+                                       new EncoderSupport(encoders));
+        }
+
+        [TestMethod]
+        public void StartUsesNvencEncoderWhenRequested()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.Quality = 20;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Nvenc;
+
+            CreateTranscoder(HardwareEncoder.HevcNvenc).Start(_transcodeJob);
+
+            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as NvencCodec;
+
+            Assert.IsNotNull(codec);
+            Assert.AreEqual("hevc_nvenc", codec.Name);
+            Assert.AreEqual("vbr", codec.RateControl);
+            Assert.AreEqual(20, codec.ConstantQuality);
+            Assert.AreEqual("0", codec.Bitrate);
+        }
+
+        [TestMethod]
+        public void StartUsesQsvEncoderWhenRequested()
+        {
+            _videoOutput.Format = VideoFormat.Avc;
+            _videoOutput.Quality = 22;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Qsv;
+
+            CreateTranscoder(HardwareEncoder.H264Qsv).Start(_transcodeJob);
+
+            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as QsvCodec;
+
+            Assert.IsNotNull(codec);
+            Assert.AreEqual("h264_qsv", codec.Name);
+            Assert.AreEqual(22, codec.GlobalQuality);
+        }
+
+        [TestMethod]
+        public void StartUsesVideoToolboxEncoderWhenRequested()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.Quality = 18;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.VideoToolbox;
+
+            CreateTranscoder(HardwareEncoder.HevcVideoToolbox).Start(_transcodeJob);
+
+            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as VideoToolboxCodec;
+
+            Assert.IsNotNull(codec);
+            Assert.AreEqual("hevc_videotoolbox", codec.Name);
+            Assert.AreEqual(18, codec.Quality);
+        }
+
+        [TestMethod]
+        public void StartPrefersNvencForAuto()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Auto;
+
+            CreateTranscoder(HardwareEncoder.HevcQsv,
+                             HardwareEncoder.HevcNvenc,
+                             HardwareEncoder.LibX265).Start(_transcodeJob);
+
+            Assert.AreEqual("hevc_nvenc", _ffmpegJob.Streams.FirstOrDefault()?.Codec?.Name);
+        }
+
+        [TestMethod]
+        public void StartPrefersVideoToolboxOverQsvForAuto()
+        {
+            _videoOutput.Format = VideoFormat.Avc;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Auto;
+
+            CreateTranscoder(HardwareEncoder.H264Qsv,
+                             HardwareEncoder.H264VideoToolbox).Start(_transcodeJob);
+
+            Assert.AreEqual("h264_videotoolbox", _ffmpegJob.Streams.FirstOrDefault()?.Codec?.Name);
+        }
+
+        [TestMethod]
+        public void StartFallsBackToSoftwareForAuto()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Auto;
+
+            CreateTranscoder(HardwareEncoder.LibX265).Start(_transcodeJob);
+
+            Assert.IsInstanceOfType(_ffmpegJob.Streams.FirstOrDefault()?.Codec, typeof(X265Codec));
+            Assert.AreEqual("libx265", _ffmpegJob.Streams.FirstOrDefault()?.Codec?.Name);
+        }
+
+        [TestMethod]
+        public void StartFallsBackToSoftwareWhenRequestedHardwareIsMissing()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Nvenc;
+
+            CreateTranscoder(HardwareEncoder.LibX265).Start(_transcodeJob);
+
+            Assert.IsInstanceOfType(_ffmpegJob.Streams.FirstOrDefault()?.Codec, typeof(X265Codec));
+            Assert.AreEqual("libx265", _ffmpegJob.Streams.FirstOrDefault()?.Codec?.Name);
+        }
+
+        [TestMethod]
+        public void StartUsesSoftwareForAutoWithoutEncoderSupport()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Auto;
+
+            _transcoder.Start(_transcodeJob);
+
+            Assert.AreEqual("libx265", _ffmpegJob.Streams.FirstOrDefault()?.Codec?.Name);
+        }
+
+        #endregion
+
+        #region Colour
+
+        [TestMethod]
+        public void StartMapsSourceColorMetadataForHdr()
+        {
+            _videoSource.Color = new ColorInfo()
+            {
+                Primaries = "bt2020",
+                Transfer = "smpte2084",
+                Space = "bt2020nc",
+                Range = "pc"
+            };
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.DynamicRange = DynamicRange.High;
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt2020", stream.ColorPrimaries);
+            Assert.AreEqual("smpte2084", stream.ColorTransfer);
+            Assert.AreEqual("bt2020nc", stream.ColorSpace);
+            Assert.AreEqual("pc", stream.ColorRange);
+        }
+
+        [TestMethod]
+        public void StartDefaultsColorMetadataForHdr()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.DynamicRange = DynamicRange.High;
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt2020", stream.ColorPrimaries);
+            Assert.AreEqual("smpte2084", stream.ColorTransfer);
+            Assert.AreEqual("bt2020nc", stream.ColorSpace);
+            Assert.AreEqual("tv", stream.ColorRange);
+        }
+
+        [TestMethod]
+        public void StartPreservesHlgTransfer()
+        {
+            _videoSource.Color = new ColorInfo()
+            {
+                Primaries = "bt2020",
+                Transfer = "arib-std-b67",
+                Space = "bt2020nc"
+            };
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.DynamicRange = DynamicRange.High;
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("arib-std-b67", stream.ColorTransfer);
+        }
+
+        [TestMethod]
+        public void StartKeepsWideGamutColorTagsForSdr()
+        {
+            _videoSource.Color = new ColorInfo()
+            {
+                Primaries = "bt2020",
+                Transfer = "bt709",
+                Space = "bt2020nc",
+                Range = "tv"
+            };
+            _videoOutput.Format = VideoFormat.Hevc;
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt2020", stream.ColorPrimaries);
+            Assert.AreEqual("bt709", stream.ColorTransfer);
+            Assert.AreEqual("bt2020nc", stream.ColorSpace);
+            Assert.AreEqual("tv", stream.ColorRange);
+        }
+
+        [TestMethod]
+        public void StartDoesNotTagHdrTransferOnSdrOutput()
+        {
+            _videoSource.Color = new ColorInfo()
+            {
+                Primaries = "bt2020",
+                Transfer = "smpte2084",
+                Space = "bt2020nc"
+            };
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.DynamicRange = DynamicRange.Standard;
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt2020", stream.ColorPrimaries);
+            Assert.IsNull(stream.ColorTransfer);
+            Assert.AreEqual("bt2020nc", stream.ColorSpace);
+        }
+
+        [TestMethod]
+        public void StartDoesNotAddColorTagsForPlainSdr()
+        {
+            _videoSource.Color = new ColorInfo()
+            {
+                Primaries = "bt709",
+                Transfer = "bt709",
+                Space = "bt709"
+            };
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.IsNull(stream.ColorPrimaries);
+            Assert.IsNull(stream.ColorTransfer);
+            Assert.IsNull(stream.ColorSpace);
+            Assert.IsNull(stream.ColorRange);
+        }
+
+        [TestMethod]
+        public void StartTagsBt709WhenToneMapping()
+        {
+            _videoSource.Color = new ColorInfo()
+            {
+                Primaries = "bt2020",
+                Transfer = "smpte2084",
+                Space = "bt2020nc",
+                Range = "pc"
+            };
+            _videoOutput.Tonemap = true;
+            _configManager.Config = new FFmpegConfig()
+            {
+                Video = new VideoConfig()
+                {
+                    TonemapOptions = "hable:desat=0"
+                }
+            };
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams.FirstOrDefault() as MappedVideoStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("bt709", stream.ColorPrimaries);
+            Assert.AreEqual("bt709", stream.ColorTransfer);
+            Assert.AreEqual("bt709", stream.ColorSpace);
+            Assert.AreEqual("tv", stream.ColorRange);
+        }
+
+        #endregion
+
+        #region Presets
+
+        [TestMethod]
+        public void StartAppliesPresetEncoderOptionsToX265()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.Preset = new ContentPreset()
+            {
+                Name = "Grainy Movie",
+                EncoderOptions = new Dictionary<string, string>()
+                {
+                    { "deblock", "-1:-1" },
+                    { "nr-intra", "400" }
+                }
+            };
+
+            _transcoder.Start(_transcodeJob);
+
+            var codec = _ffmpegJob.Streams.FirstOrDefault()?.Codec as X265Codec;
+
+            Assert.IsNotNull(codec);
+            Assert.AreEqual(2, codec.Options?.Count);
+            Assert.AreEqual("-1:-1", codec.Options.FirstOrDefault(o => o.Name == "deblock")?.Value);
+            Assert.AreEqual("400", codec.Options.FirstOrDefault(o => o.Name == "nr-intra")?.Value);
+        }
+
+        [TestMethod]
+        public void StartIgnoresPresetEncoderOptionsForNonX265Encoders()
+        {
+            _videoOutput.Format = VideoFormat.Hevc;
+            _videoOutput.HardwareAcceleration = HardwareAcceleration.Nvenc;
+            _videoOutput.Preset = new ContentPreset()
+            {
+                EncoderOptions = new Dictionary<string, string>() { { "deblock", "-1:-1" } }
+            };
+
+            CreateTranscoder(HardwareEncoder.HevcNvenc).Start(_transcodeJob);
+
+            Assert.IsInstanceOfType(_ffmpegJob.Streams.FirstOrDefault()?.Codec, typeof(NvencCodec));
+        }
+
+        [TestMethod]
+        public void StartCopiesAudioWhenPresetRequestsIt()
+        {
+            int index = 1;
+
+            _transcodeJob.SourceInfo.Streams.Add(new AudioStreamInfo() { Index = index });
+            _transcodeJob.Streams.Add(new AudioOutputStream()
+            {
+                SourceStreamIndex = index,
+                Format = AudioFormat.Aac,
+                Mixdown = AudioMixdown.Stereo,
+                Quality = 160
+            });
+            _videoOutput.Preset = new ContentPreset() { AudioBehavior = PresetAudioBehavior.Copy };
+
+            _transcoder.Start(_transcodeJob);
+
+            Assert.AreEqual(2, _ffmpegJob.Streams?.Count);
+
+            var stream = _ffmpegJob.Streams[1] as MappedAudioStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("copy", stream.Codec?.Name);
+            Assert.IsNull(stream.Bitrate);
+            Assert.IsNull(stream.ChannelCount);
+        }
+
+        [TestMethod]
+        public void StartTranscodesAudioWithoutPreset()
+        {
+            int index = 1;
+            var format = AudioFormat.Aac;
+
+            _transcodeJob.SourceInfo.Streams.Add(new AudioStreamInfo() { Index = index });
+            _transcodeJob.Streams.Add(new AudioOutputStream()
+            {
+                SourceStreamIndex = index,
+                Format = format,
+                Quality = 160
+            });
+            _configManager.Config = new FFmpegConfig()
+            {
+                Audio = new AudioConfig()
+                {
+                    Codecs = new Dictionary<AudioFormat, AudioCodec>()
+                    {
+                        { format, new AudioCodec("aac") }
+                    }
+                }
+            };
+
+            _transcoder.Start(_transcodeJob);
+
+            var stream = _ffmpegJob.Streams[1] as MappedAudioStream;
+
+            Assert.IsNotNull(stream);
+            Assert.AreEqual("aac", stream.Codec?.Name);
+            Assert.AreEqual("160k", stream.Bitrate);
+        }
+
+        #endregion
     }
 }

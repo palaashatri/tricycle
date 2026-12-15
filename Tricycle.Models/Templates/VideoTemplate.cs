@@ -1,4 +1,6 @@
 ﻿using System;
+using Tricycle.Models.Config;
+
 namespace Tricycle.Models.Templates
 {
     public class VideoTemplate
@@ -12,5 +14,10 @@ namespace Tricycle.Models.Templates
         public string AspectRatioPreset { get; set; }
         public bool CropBars { get; set; }
         public bool Denoise { get; set; }
+
+        /// <summary>
+        /// Gets or sets the hardware acceleration preference saved with this template.
+        /// </summary>
+        public HardwareAcceleration HardwareAcceleration { get; set; }
     }
 }

@@ -6,12 +6,15 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Tricycle.Diagnostics;
 using Tricycle.IO;
+using Tricycle.Media.FFmpeg.Encoding;
 using Tricycle.Media.FFmpeg.Models.Config;
 using Tricycle.Media.FFmpeg.Models.Jobs;
 using Tricycle.Models;
 using Tricycle.Models.Jobs;
 using Tricycle.Models.Media;
+using Tricycle.Models.Presets;
 using Tricycle.Utilities;
+using HardwareAcceleration = Tricycle.Models.Config.HardwareAcceleration;
 
 namespace Tricycle.Media.FFmpeg
 {
@@ -21,6 +24,8 @@ namespace Tricycle.Media.FFmpeg
 
         readonly string _ffmpegFileName;
         readonly Func<IProcess> _processCreator;
+        readonly EncoderSupport _encoderSupport;
+        PresetAudioBehavior _audioBehavior = PresetAudioBehavior.Transcode;
         TimeSpan _sourceDuration;
         IProcess _process;
         string _lastError;
@@ -33,10 +38,32 @@ namespace Tricycle.Media.FFmpeg
                                Func<IProcess> processCreator,
                                IConfigManager<FFmpegConfig> configManager,
                                IFFmpegArgumentGenerator argumentGenerator)
+            : this(ffmpegFileName, processCreator, configManager, argumentGenerator, null)
+        {
+
+        }
+
+        /// <summary>
+        /// Creates a transcoder that can resolve hardware accelerated encoders.
+        /// </summary>
+        /// <param name="ffmpegFileName">The ffmpeg executable.</param>
+        /// <param name="processCreator">Creates the ffmpeg process.</param>
+        /// <param name="configManager">Provides the ffmpeg configuration.</param>
+        /// <param name="argumentGenerator">Generates the ffmpeg arguments.</param>
+        /// <param name="encoderSupport">
+        /// The encoders available in the local ffmpeg build, or null to use software
+        /// encoding for <see cref="HardwareAcceleration.Auto"/>.
+        /// </param>
+        public MediaTranscoder(string ffmpegFileName,
+                               Func<IProcess> processCreator,
+                               IConfigManager<FFmpegConfig> configManager,
+                               IFFmpegArgumentGenerator argumentGenerator,
+                               EncoderSupport encoderSupport)
             : base(configManager, argumentGenerator)
         {
             _ffmpegFileName = ffmpegFileName;
             _processCreator = processCreator;
+            _encoderSupport = encoderSupport;
         }
 
         #endregion
@@ -165,6 +192,27 @@ namespace Tricycle.Media.FFmpeg
             return result;
         }
 
+        /// <summary>
+        /// Applies the audio behaviour of the first content preset found on the video
+        /// output streams before the streams are mapped.
+        /// </summary>
+        protected override IList<MappedStream> MapStreams(FFmpegConfig config, TranscodeJob job)
+        {
+            _audioBehavior = job.Streams?.OfType<VideoOutputStream>()
+                                           .Select(s => s.Preset?.AudioBehavior)
+                                           .FirstOrDefault(b => b == PresetAudioBehavior.Copy)
+                              ?? PresetAudioBehavior.Transcode;
+
+            try
+            {
+                return base.MapStreams(config, job);
+            }
+            finally
+            {
+                _audioBehavior = PresetAudioBehavior.Transcode;
+            }
+        }
+
         protected override MappedStream MapStream(FFmpegConfig config,
                                                   StreamInfo sourceStream,
                                                   OutputStream outputStream)
@@ -223,6 +271,8 @@ namespace Tricycle.Media.FFmpeg
             result.Codec = GetVideoCodec(config, sourceStream, outputStream);
             result.Tag = outputStream.Tag;
 
+            ConfigureColorTags(result, sourceStream, outputStream);
+
             return result;
         }
 
@@ -246,18 +296,9 @@ namespace Tricycle.Media.FFmpeg
                                               VideoOutputStream outputStream)
         {
             VideoFormat format = outputStream.Format;
-            VideoCodec codec = config?.Video?.Codecs.GetValueOrDefault(format);
-            string codecName = GetVideoCodecName(format);
-            X26xCodec result = format == VideoFormat.Hevc ? new X265Codec(codecName) : new X26xCodec(codecName);
-
-            result.Preset = codec?.Preset;
-            result.Crf = outputStream.Quality;
-
-            if (outputStream.MaxBitrate.HasValue && outputStream.MaxBitrate.Value > 0)
-            {
-                result.MaxBitrate = $"{outputStream.MaxBitrate.Value}k";
-                result.BufferSize = $"{(long)outputStream.MaxBitrate.Value * 2}k";
-            }
+            VideoCodec codec = config?.Video?.Codecs?.GetValueOrDefault(format);
+            HardwareEncoder encoder = ResolveEncoder(format, outputStream.HardwareAcceleration);
+            Codec result = VideoCodecFactory.Create(encoder, outputStream.Quality, codec?.Preset, outputStream.MaxBitrate);
 
             if (outputStream.DynamicRange == DynamicRange.High)
             {
@@ -265,15 +306,13 @@ namespace Tricycle.Media.FFmpeg
                 {
                     throw new NotSupportedException($"HDR is not supported with the video format {outputStream.Format}.");
                 }
+            }
 
-                var options = new List<Option>()
-                {
-                    new Option("colorprim", "bt2020"),
-                    new Option("colormatrix", "bt2020nc"),
-                    new Option("transfer", "smpte2084")
-                };
+            if (result is X265Codec x265)
+            {
+                var options = new List<Option>();
 
-                if (outputStream.CopyHdrMetadata)
+                if ((outputStream.DynamicRange == DynamicRange.High) && outputStream.CopyHdrMetadata)
                 {
                     if (sourceStream.MasterDisplayProperties != null)
                     {
@@ -297,10 +336,112 @@ namespace Tricycle.Media.FFmpeg
                     }
                 }
 
-                ((X265Codec)result).Options = options;
+                if (outputStream.Preset?.EncoderOptions != null)
+                {
+                    foreach (var pair in outputStream.Preset.EncoderOptions)
+                    {
+                        options.Add(new Option(pair.Key, pair.Value));
+                    }
+                }
+
+                x265.Options = options;
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Resolves the encoder to use for a video format and acceleration preference.
+        /// Falls back to the software encoder when the requested hardware is not
+        /// available.
+        /// </summary>
+        protected virtual HardwareEncoder ResolveEncoder(VideoFormat format, HardwareAcceleration acceleration)
+        {
+            HardwareEncoder software = HardwareEncoderExtensions.GetSoftwareEncoder(format);
+
+            if (_encoderSupport == null)
+            {
+                return software;
+            }
+
+            return _encoderSupport.Select(format, acceleration) ?? software;
+        }
+
+        /// <summary>
+        /// Sets the stream-level colour tags of the output. HDR tags are emitted for
+        /// every encoder (not just x265), wide gamut SDR keeps its source tags, and
+        /// tone mapped output is tagged as BT.709 SDR.
+        /// </summary>
+        protected virtual void ConfigureColorTags(MappedVideoStream stream,
+                                                  VideoStreamInfo sourceStream,
+                                                  VideoOutputStream outputStream)
+        {
+            if (stream == null)
+            {
+                return;
+            }
+
+            if (outputStream.Tonemap)
+            {
+                // The tone map chain produces BT.709 SDR.
+                stream.ColorPrimaries = "bt709";
+                stream.ColorTransfer = "bt709";
+                stream.ColorSpace = "bt709";
+                stream.ColorRange = "tv";
+
+                return;
+            }
+
+            ColorInfo color = sourceStream.Color ?? new ColorInfo();
+
+            if (outputStream.DynamicRange == DynamicRange.High)
+            {
+                stream.ColorPrimaries = GetColorValue(color.Primaries, "bt2020");
+                stream.ColorTransfer = GetHdrTransfer(color);
+                stream.ColorSpace = GetColorValue(color.Space, "bt2020nc");
+                stream.ColorRange = GetColorRange(color.Range);
+            }
+            else if (sourceStream.IsWideColorGamut)
+            {
+                // Wide gamut SDR must not be tagged as plain BT.709. An HDR transfer
+                // is dropped because the output is SDR (it should have been tone
+                // mapped instead).
+                stream.ColorPrimaries = color.Primaries;
+                stream.ColorTransfer = color.HasHdrTransfer() ? null : color.Transfer;
+                stream.ColorSpace = color.Space;
+                stream.ColorRange = GetColorRange(color.Range);
+            }
+        }
+
+        /// <summary>
+        /// Gets the HDR transfer to write for a source: HLG is preserved, everything
+        /// else is tagged as PQ.
+        /// </summary>
+        protected virtual string GetHdrTransfer(ColorInfo color)
+        {
+            return color?.IsHlgTransfer() == true ? "arib-std-b67" : "smpte2084";
+        }
+
+        /// <summary>
+        /// Normalizes a colour range for ffmpeg: full range is "pc", everything else
+        /// (including unknown) is limited range "tv".
+        /// </summary>
+        protected virtual string GetColorRange(string range)
+        {
+            switch (ColorInfo.Normalize(range))
+            {
+                case "pc":
+                case "full":
+                case "jpeg":
+                    return "pc";
+                default:
+                    return "tv";
+            }
+        }
+
+        protected virtual string GetColorValue(string value, string defaultValue)
+        {
+            return string.IsNullOrWhiteSpace(value) ? defaultValue : value;
         }
 
         protected virtual string GetVideoCodecName(VideoFormat format)
@@ -328,6 +469,15 @@ namespace Tricycle.Media.FFmpeg
                                                            AudioStreamInfo sourceStream,
                                                            AudioOutputStream outputStream)
         {
+            if (_audioBehavior == PresetAudioBehavior.Copy)
+            {
+                return new MappedAudioStream()
+                {
+                    Input = GetStreamInput(sourceStream),
+                    Codec = new Codec("copy")
+                };
+            }
+
             var result = new MappedAudioStream()
             {
                 Input = GetStreamInput(sourceStream),

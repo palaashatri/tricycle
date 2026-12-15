@@ -95,7 +95,11 @@ namespace Tricycle.Media.FFmpeg
                     videoStream.MasterDisplayProperties = displayProperties;
                     videoStream.LightLevelProperties = lightProperties;
 
-                    if (displayProperties == null)
+                    // HLG commonly ships without mastering-display metadata, so only
+                    // demote streams that claim HDR through a non-HLG transfer and
+                    // carry no mastering-display metadata.
+                    if ((displayProperties == null) &&
+                        (videoStream.Color?.IsHlgTransfer() != true))
                     {
                         // fall back to SDR if metadata is not found
                         videoStream.DynamicRange = DynamicRange.Standard;
@@ -214,12 +218,21 @@ namespace Tricycle.Media.FFmpeg
                     break;
                 case "video":
                     var storageDimensions = new Dimensions(GetInt(stream.Width), GetInt(stream.Height));
+                    var color = new ColorInfo()
+                    {
+                        Primaries = stream.ColorPrimaries,
+                        Transfer = stream.ColorTransfer,
+                        Space = stream.ColorSpace,
+                        Range = stream.ColorRange
+                    };
+
                     result = new VideoStreamInfo()
                     {
                         BitDepth = GetBitDepth(stream.PixFmt),
                         Dimensions = GetActualDimensions(storageDimensions, stream.SampleAspectRatio),
                         StorageDimensions = storageDimensions,
-                        DynamicRange = stream.ColorTransfer == "smpte2084" ? DynamicRange.High : DynamicRange.Standard
+                        Color = color,
+                        DynamicRange = color.HasHdrTransfer() ? DynamicRange.High : DynamicRange.Standard
                     };
                     break;
                 default:
