@@ -59,14 +59,12 @@ try {
         }
     }
 
-    # packages.config projects (the WPF host) still need nuget restore.
+    # packages.config project (the WPF host) still needs nuget restore.
+    # Restore the single packages.config directly: `nuget restore` on the
+    # solution also tries to load SDK-style projects with the wrong MSBuild.
     Write-Step 'Restoring packages.config dependencies'
-    & $nuget restore (Join-Path $repoRoot 'Tricycle.Windows.sln') -NonInteractive -Verbosity quiet
-    # nuget.exe reports an error for SDK-style projects it cannot load, but it
-    # does restore every packages.config project first. Only fail if the WPF
-    # host packages are missing.
-    $xamarinForms = Join-Path $packages 'Xamarin.Forms.4.4.0.991864'
-    if (-not (Test-Path $xamarinForms)) { throw 'Failed to restore Xamarin.Forms for the Windows host' }
+    & $nuget restore (Join-Path $repoRoot 'Tricycle.UI.Windows\packages.config') -PackagesDirectory $packages -NonInteractive -Verbosity quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to restore packages.config dependencies' }
 
     if ($RestoreOnly) { return }
 

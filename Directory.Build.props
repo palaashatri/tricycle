@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Single source of truth for the Tricycle product version.
+
+    Windows Installer only replaces an existing file during an upgrade when
+    the new file has a HIGHER version. Versioning every Tricycle assembly from
+    here keeps the assemblies, the application and the installer in sync so
+    RemovePreviousVersions actually replaces the old files (issue #82).
+
+    Keep TricycleVersion a numeric "major.minor.patch" version and increase it
+    for every release. The two legacy Windows projects hard-code the same
+    version in Properties\AssemblyInfo.cs and must be updated alongside this
+    file. After bumping the version, run:
+
+        powershell -ExecutionPolicy Bypass -File tools\Sync-SetupVersions.ps1
+
+    See docs/windows-release.md for the full Windows release checklist.
+  -->
+  <PropertyGroup>
+    <TricycleVersion>2.7.0</TricycleVersion>
+    <Version>$(TricycleVersion)</Version>
+    <!-- SDK-style projects generate the assembly attributes from these.
+         Legacy projects ignore them and use Properties\AssemblyInfo.cs. -->
+    <AssemblyVersion>$(TricycleVersion).0</AssemblyVersion>
+    <FileVersion>$(TricycleVersion).0</FileVersion>
+  </PropertyGroup>
+</Project>
