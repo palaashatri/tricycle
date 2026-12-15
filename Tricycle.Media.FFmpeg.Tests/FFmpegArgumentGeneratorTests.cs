@@ -190,6 +190,61 @@ namespace Tricycle.Media.FFmpeg.Tests
             Assert.AreEqual(expected, actual);
         }
 
+        [TestMethod]
+        public void GenerateArgumentsPutsStartTimeBeforeInput()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mp4",
+                StartTime = new TimeSpan(0, 0, 10)
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-ss 00:10");
+            Assert.IsTrue(actual.IndexOf("-ss", StringComparison.Ordinal) <
+                          actual.IndexOf("-i", StringComparison.Ordinal),
+                          "The start time was not before the input.");
+        }
+
+        [TestMethod]
+        public void GenerateArgumentsIncludesEndTime()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mp4",
+                EndTime = new TimeSpan(0, 1, 30)
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-to 01:30");
+            Assert.IsTrue(actual.IndexOf("-to", StringComparison.Ordinal) >
+                          actual.IndexOf("-i", StringComparison.Ordinal),
+                          "The end time was not after the input.");
+        }
+
+        [TestMethod]
+        public void GenerateArgumentsIncludesDuration()
+        {
+            var generator = new FFmpegArgumentGenerator(new ArgumentPropertyReflector());
+            var job = new FFmpegJob()
+            {
+                InputFileName = "source.mkv",
+                OutputFileName = "destination.mp4",
+                StartTime = new TimeSpan(0, 0, 10),
+                Duration = new TimeSpan(0, 0, 20)
+            };
+
+            string actual = generator.GenerateArguments(job);
+
+            StringAssert.Contains(actual, "-t 00:20");
+        }
+
         #endregion
     }
 }

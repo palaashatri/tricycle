@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Tricycle.Media.FFmpeg.Serialization.Argument
@@ -12,7 +13,7 @@ namespace Tricycle.Media.FFmpeg.Serialization.Argument
             {
                 var builder = new StringBuilder();
 
-                foreach (var pair in dictionary)
+                foreach (var pair in GetOrderedPairs(dictionary))
                 {
                     if (builder.Length > 0)
                     {
@@ -28,6 +29,22 @@ namespace Tricycle.Media.FFmpeg.Serialization.Argument
             }
 
             throw new NotSupportedException($"{nameof(value)} must be of type IDictionary<string, string>.");
+        }
+
+        static IEnumerable<KeyValuePair<string, string>> GetOrderedPairs(IDictionary<string, string> dictionary)
+        {
+            var result = dictionary.ToList();
+            int index = result.FindIndex(p => string.Equals(p.Key, "title", StringComparison.OrdinalIgnoreCase));
+
+            if (index > 0)
+            {
+                var title = result[index];
+
+                result.RemoveAt(index);
+                result.Insert(0, title);
+            }
+
+            return result;
         }
     }
 }

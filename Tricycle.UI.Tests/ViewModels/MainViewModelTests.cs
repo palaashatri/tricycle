@@ -5332,6 +5332,241 @@ namespace Tricycle.UI.Tests
             _lastUsedSettingsManager.DidNotReceive().Save();
         }
 
+        [TestMethod]
+        public void AcceptsStartAndEndTimesForJob()
+        {
+            _mediaInfo.Duration = TimeSpan.FromMinutes(10);
+            SelectSource();
+            _viewModel.StartTime = "00:00:10";
+            _viewModel.EndTime = "00:02:00";
+            Start();
+
+            Assert.IsFalse(_viewModel.HasTimeRangeError);
+            Assert.AreEqual(TimeSpan.FromSeconds(10), _transcodeJob?.StartTime);
+            Assert.AreEqual(TimeSpan.FromMinutes(2), _transcodeJob?.EndTime);
+        }
+
+        [TestMethod]
+        public void AcceptsEndTimeWithoutStartTimeForJob()
+        {
+            _mediaInfo.Duration = TimeSpan.FromMinutes(10);
+            SelectSource();
+            _viewModel.EndTime = "00:02:00";
+            Start();
+
+            Assert.IsNull(_transcodeJob?.StartTime);
+            Assert.AreEqual(TimeSpan.FromMinutes(2), _transcodeJob?.EndTime);
+        }
+
+        [TestMethod]
+        public void AcceptsMinutesAndSecondsForTimes()
+        {
+            _mediaInfo.Duration = TimeSpan.FromMinutes(10);
+            SelectSource();
+            _viewModel.StartTime = "01:30";
+            _viewModel.EndTime = "02:00";
+            Start();
+
+            Assert.AreEqual(TimeSpan.FromSeconds(90), _transcodeJob?.StartTime);
+            Assert.AreEqual(TimeSpan.FromMinutes(2), _transcodeJob?.EndTime);
+        }
+
+        [TestMethod]
+        public void RejectsInvalidStartTime()
+        {
+            SelectSource();
+            _viewModel.StartTime = "abc";
+
+            Assert.IsTrue(_viewModel.HasTimeRangeError);
+            Assert.IsFalse(string.IsNullOrEmpty(_viewModel.TimeRangeError));
+            Assert.IsFalse(_viewModel.StartCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void RejectsEndTimeBeforeStartTime()
+        {
+            SelectSource();
+            _viewModel.StartTime = "00:02:00";
+            _viewModel.EndTime = "00:01:00";
+
+            Assert.IsTrue(_viewModel.HasTimeRangeError);
+            Assert.IsFalse(_viewModel.StartCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void RejectsEndTimeEqualToStartTime()
+        {
+            SelectSource();
+            _viewModel.StartTime = "00:02:00";
+            _viewModel.EndTime = "00:02:00";
+
+            Assert.IsTrue(_viewModel.HasTimeRangeError);
+            Assert.IsFalse(_viewModel.StartCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void RejectsStartTimeBeyondSourceDuration()
+        {
+            _mediaInfo.Duration = TimeSpan.FromMinutes(10);
+            SelectSource();
+            _viewModel.StartTime = "00:10:01";
+
+            Assert.IsTrue(_viewModel.HasTimeRangeError);
+            Assert.IsFalse(_viewModel.StartCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void RejectsEndTimeBeyondSourceDuration()
+        {
+            _mediaInfo.Duration = TimeSpan.FromMinutes(10);
+            SelectSource();
+            _viewModel.EndTime = "00:10:01";
+
+            Assert.IsTrue(_viewModel.HasTimeRangeError);
+            Assert.IsFalse(_viewModel.StartCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void ClearsTimeRangeErrorForValidTimes()
+        {
+            SelectSource();
+            _viewModel.StartTime = "abc";
+            _viewModel.StartTime = "00:00:10";
+
+            Assert.IsFalse(_viewModel.HasTimeRangeError);
+            Assert.IsTrue(_viewModel.StartCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void AddsTag()
+        {
+            _viewModel.AddTagCommand.Execute(null);
+
+            Assert.AreEqual(1, _viewModel.Tags?.Count);
+        }
+
+        [TestMethod]
+        public void RemovesTag()
+        {
+            _viewModel.AddTagCommand.Execute(null);
+
+            var tag = _viewModel.Tags.First();
+
+            tag.RemoveCommand.Execute(null);
+
+            Assert.AreEqual(0, _viewModel.Tags?.Count);
+        }
+
+        [TestMethod]
+        public void IncludesTagsInJobMetadata()
+        {
+            SelectSource();
+            AddTag("title", "My Movie");
+            AddTag("artist", "Fred");
+            Start();
+
+            Assert.AreEqual("My Movie", _transcodeJob?.Metadata?["title"]);
+            Assert.AreEqual("Fred", _transcodeJob?.Metadata?["artist"]);
+        }
+
+        [TestMethod]
+        public void IgnoresTagsWithoutKeysInJobMetadata()
+        {
+            SelectSource();
+            AddTag(null, "ignored");
+            AddTag("comment", "hello");
+            Start();
+
+            Assert.AreEqual(2, _transcodeJob?.Metadata?.Count);
+            Assert.IsFalse(_transcodeJob.Metadata.ContainsKey("ignored"));
+            Assert.AreEqual("hello", _transcodeJob?.Metadata?["comment"]);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedStartAndEndTimes()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                StartTime = TimeSpan.FromSeconds(10),
+                EndTime = TimeSpan.FromMinutes(2),
+                Video = new VideoTemplate()
+            };
+            SelectSource();
+
+            Assert.AreEqual("00:00:10", _viewModel.StartTime);
+            Assert.AreEqual("00:02:00", _viewModel.EndTime);
+        }
+
+        [TestMethod]
+        public void RestoresLastUsedTags()
+        {
+            _lastUsedSettingsManager.Config = new JobTemplate()
+            {
+                Tags = new Dictionary<string, string>()
+                {
+                    { "title", "My Movie" }
+                },
+                Video = new VideoTemplate()
+            };
+            SelectSource();
+
+            var tag = _viewModel.Tags?.FirstOrDefault();
+
+            Assert.AreEqual("title", tag?.Key);
+            Assert.AreEqual("My Movie", tag?.Value);
+        }
+
+        [TestMethod]
+        public void SavesLastUsedStartAndEndTimes()
+        {
+            _mediaInfo.Duration = TimeSpan.FromMinutes(10);
+            SelectSource();
+            _viewModel.StartTime = "00:00:10";
+            _viewModel.EndTime = "00:01:00";
+            Start();
+
+            Assert.AreEqual(TimeSpan.FromSeconds(10), _lastUsedSettingsManager.Config?.StartTime);
+            Assert.AreEqual(TimeSpan.FromMinutes(1), _lastUsedSettingsManager.Config?.EndTime);
+        }
+
+        [TestMethod]
+        public void SavesLastUsedTags()
+        {
+            SelectSource();
+            AddTag("title", "My Movie");
+            Start();
+
+            Assert.AreEqual("My Movie", _lastUsedSettingsManager.Config?.Tags?["title"]);
+        }
+
+        [TestMethod]
+        public void AppliesStartAndEndTimesFromTemplate()
+        {
+            _template.StartTime = TimeSpan.FromSeconds(5);
+            _template.EndTime = TimeSpan.FromSeconds(15);
+            SelectSource();
+            ApplyTemplate();
+
+            Assert.AreEqual("00:00:05", _viewModel.StartTime);
+            Assert.AreEqual("00:00:15", _viewModel.EndTime);
+        }
+
+        [TestMethod]
+        public void AppliesTagsFromTemplate()
+        {
+            _template.Tags = new Dictionary<string, string>()
+            {
+                { "album", "Test" }
+            };
+            SelectSource();
+            ApplyTemplate();
+
+            var tag = _viewModel.Tags?.FirstOrDefault();
+
+            Assert.AreEqual("album", tag?.Key);
+            Assert.AreEqual("Test", tag?.Value);
+        }
+
         #endregion
 
         #region Helper Methods
@@ -5408,6 +5643,16 @@ namespace Tricycle.UI.Tests
         void SaveTemplate(string name)
         {
             _appManager.TemplateSaved += Raise.Event<Action<string>>(name);
+        }
+
+        void AddTag(string key, string value)
+        {
+            _viewModel.AddTagCommand.Execute(null);
+
+            var tag = _viewModel.Tags.Last();
+
+            tag.Key = key;
+            tag.Value = value;
         }
 
         #endregion

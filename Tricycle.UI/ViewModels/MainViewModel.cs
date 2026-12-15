@@ -95,6 +95,10 @@ namespace Tricycle.UI.ViewModels
         IList<ListItem> _containerFormatOptions;
         ListItem _selectedContainerFormat;
         string _destinationName;
+        string _startTime;
+        string _endTime;
+        string _timeRangeError;
+        IList<TagViewModel> _tags = new ObservableCollection<TagViewModel>();
         double _progress;
         string _startImageSource = PLAY_IMAGE;
         string _status;
@@ -167,9 +171,10 @@ namespace Tricycle.UI.ViewModels
             DestinationSelectCommand = new Command(async () => await SelectDestination(),
                                                    () => _isDestinationSelectionEnabled);
             StartCommand = new Command(ToggleRunning,
-                                       () => _isStartEnabled);
+                                       () => _isStartEnabled && !HasTimeRangeError);
             PreviewCommand = new Command(() => _appManager.RaiseModalOpened(Modal.Preview),
                                          () => _isStartEnabled && !_isRunning);
+            AddTagCommand = new Command(AddTag);
 
             ContainerFormatOptions = GetContainerFormatOptions();
             SelectedContainerFormat = ContainerFormatOptions?.FirstOrDefault();
@@ -506,6 +511,44 @@ namespace Tricycle.UI.ViewModels
             set { SetProperty(ref _destinationName, value); }
         }
 
+        public string StartTime
+        {
+            get { return _startTime; }
+            set
+            {
+                SetProperty(ref _startTime, value);
+                ValidateTimeRange();
+            }
+        }
+
+        public string EndTime
+        {
+            get { return _endTime; }
+            set
+            {
+                SetProperty(ref _endTime, value);
+                ValidateTimeRange();
+            }
+        }
+
+        public string TimeRangeError
+        {
+            get { return _timeRangeError; }
+            private set
+            {
+                SetProperty(ref _timeRangeError, value);
+                RaisePropertyChanged(nameof(HasTimeRangeError));
+            }
+        }
+
+        public bool HasTimeRangeError => !string.IsNullOrEmpty(_timeRangeError);
+
+        public IList<TagViewModel> Tags
+        {
+            get { return _tags; }
+            set { SetProperty(ref _tags, value); }
+        }
+
         public bool IsSpinnerVisible
         {
             get { return _isSpinnerVisible; }
@@ -538,6 +581,8 @@ namespace Tricycle.UI.ViewModels
 
         public ICommand StartCommand { get; }
 
+        public ICommand AddTagCommand { get; }
+
         #endregion
 
         #region Methods
@@ -546,7 +591,7 @@ namespace Tricycle.UI.ViewModels
 
         public TranscodeJob GetTranscodeJob()
         {
-            return _isStartEnabled ? CreateJob() : null;
+            return _isStartEnabled && !HasTimeRangeError ? CreateJob() : null;
         }
 
         #endregion
@@ -801,6 +846,7 @@ namespace Tricycle.UI.ViewModels
             }
 
             DisplaySourceInfo(_sourceInfo, _primaryVideoStream, _isInterlaced);
+            ValidateTimeRange();
             PopulateVideoOptions(_primaryVideoStream, _croppedDimensions);
             PopulateSubtitleOptions(_sourceInfo);
             IsVideoConfigEnabled = _sourceInfo != null;
@@ -1533,14 +1579,10 @@ namespace Tricycle.UI.ViewModels
                 SourceInfo = _sourceInfo,
                 OutputFileName = DestinationName,
                 Format = format,
+                StartTime = GetStartTime(),
+                EndTime = GetEndTime(),
                 Streams = GetOutputStreams(),
-                Metadata = new Dictionary<string, string>()
-                {
-                    {
-                        format == ContainerFormat.Mkv ? "encoder" : "encoding_tool",
-                        $"{AppState.AppName} {AppState.AppVersion}"
-                    }
-                }
+                Metadata = GetMetadata(format)
             };
 
             switch(GetSubtitles(format))
@@ -1830,6 +1872,110 @@ namespace Tricycle.UI.ViewModels
                 AudioUtility.GetChannelCount(outputStream.Mixdown ?? AudioMixdown.Mono) == sourceStream.ChannelCount;
         }
 
+        void ValidateTimeRange()
+        {
+            TimeRangeError = TimeRangeUtility.Validate(StartTime,
+                                                       EndTime,
+                                                       _sourceInfo?.Duration ?? TimeSpan.Zero,
+                                                       out _,
+                                                       out _);
+
+            ((Command)StartCommand)?.ChangeCanExecute();
+        }
+
+        TimeSpan? GetStartTime()
+        {
+            TimeRangeUtility.TryParseTimestamp(StartTime, out var result);
+
+            return result;
+        }
+
+        TimeSpan? GetEndTime()
+        {
+            TimeRangeUtility.TryParseTimestamp(EndTime, out var result);
+
+            return result;
+        }
+
+        void AddTag()
+        {
+            var tag = new TagViewModel();
+
+            tag.Removed += OnTagRemoved;
+            Tags.Add(tag);
+        }
+
+        void OnTagRemoved(TagViewModel tag)
+        {
+            tag.Removed -= OnTagRemoved;
+            Tags.Remove(tag);
+        }
+
+        void ApplyTags(IDictionary<string, string> tags)
+        {
+            ClearTags();
+
+            if (tags == null)
+            {
+                return;
+            }
+
+            foreach (var pair in tags)
+            {
+                var tag = new TagViewModel(pair.Key, pair.Value);
+
+                tag.Removed += OnTagRemoved;
+                Tags.Add(tag);
+            }
+        }
+
+        void ClearTags()
+        {
+            foreach (var tag in Tags?.ToList() ?? new List<TagViewModel>())
+            {
+                tag.Removed -= OnTagRemoved;
+                Tags.Remove(tag);
+            }
+        }
+
+        IDictionary<string, string> GetTags()
+        {
+            var result = new Dictionary<string, string>();
+
+            foreach (var tag in Tags ?? Enumerable.Empty<TagViewModel>())
+            {
+                string key = tag.Key?.Trim();
+
+                if (string.IsNullOrEmpty(key))
+                {
+                    continue;
+                }
+
+                result[key] = tag.Value?.Trim() ?? string.Empty;
+            }
+
+            return result.Any() ? result : null;
+        }
+
+        IDictionary<string, string> GetMetadata(ContainerFormat format)
+        {
+            var result = new Dictionary<string, string>();
+
+            foreach (var pair in GetTags() ?? new Dictionary<string, string>())
+            {
+                result[pair.Key] = pair.Value;
+            }
+
+            string encoderKey = format == ContainerFormat.Mkv ? "encoder" : "encoding_tool";
+
+            if (!result.ContainsKey(encoderKey))
+            {
+                result[encoderKey] = $"{AppState.AppName} {AppState.AppVersion}";
+            }
+
+            return result;
+        }
+
         void RestoreLastUsedSettings()
         {
             if (_hasRestoredLastUsedSettings)
@@ -1881,6 +2027,9 @@ namespace Tricycle.UI.ViewModels
             return new JobTemplate()
             {
                 Format = (ContainerFormat)SelectedContainerFormat.Value,
+                StartTime = GetStartTime(),
+                EndTime = GetEndTime(),
+                Tags = GetTags(),
                 Video = GetVideoTemplate(),
                 Subtitles = GetSubtitleTemplate(),
                 AudioTracks = GetAudioTemplates()
@@ -1906,6 +2055,9 @@ namespace Tricycle.UI.ViewModels
             var template = new JobTemplate()
             {
                 Format = (ContainerFormat)SelectedContainerFormat.Value,
+                StartTime = GetStartTime(),
+                EndTime = GetEndTime(),
+                Tags = GetTags(),
                 Video = GetVideoTemplate(),
                 AudioTracks = GetAudioTemplates()
             };
@@ -2041,6 +2193,10 @@ namespace Tricycle.UI.ViewModels
             {
                 SelectedContainerFormat = containerFormat;
             }
+
+            StartTime = TimeRangeUtility.Format(template.StartTime);
+            EndTime = TimeRangeUtility.Format(template.EndTime);
+            ApplyTags(template.Tags);
 
             if (template.Video != null)
             {

@@ -61,5 +61,19 @@ namespace Tricycle.Media.FFmpeg.Tests.Serialization.Argument
             Assert.AreEqual("-metadata title=\"Stereo\" -metadata language=\"eng\"",
                             _converter.Convert("-metadata", metadata));
         }
+
+        [TestMethod]
+        public void ConvertWritesTitleFirst()
+        {
+            var metadata = new Dictionary<string, string>()
+            {
+                { "artist", "Fred" },
+                { "encoder", "Tricycle" },
+                { "Title", "Stereo" }
+            };
+
+            Assert.AreEqual("-metadata Title=\"Stereo\" -metadata artist=\"Fred\" -metadata encoder=\"Tricycle\"",
+                            _converter.Convert("-metadata", metadata));
+        }
     }
 }

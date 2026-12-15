@@ -40,6 +40,11 @@ namespace Tricycle.Media.FFmpeg.Models.Jobs
         [ArgumentOrder(2)]
         public TimeSpan? Duration { get; set; }
 
+        [Argument("-to")]
+        [ArgumentConverter(typeof(TimeSpanConverter))]
+        [ArgumentOrder(2)]
+        public TimeSpan? EndTime { get; set; }
+
         [Argument("-frames:v")]
         [ArgumentOrder(2)]
         public int? FrameCount { get; set; }

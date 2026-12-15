@@ -183,6 +183,53 @@ namespace Tricycle.Media.FFmpeg.Tests
         }
 
         [TestMethod]
+        public void StartAssignsStartTimeOnJob()
+        {
+            _transcodeJob.StartTime = new TimeSpan(0, 1, 0);
+
+            _transcoder.Start(_transcodeJob);
+
+            Assert.AreEqual(_transcodeJob.StartTime, _ffmpegJob?.StartTime);
+            Assert.IsNull(_ffmpegJob?.Duration);
+            Assert.IsNull(_ffmpegJob?.EndTime);
+        }
+
+        [TestMethod]
+        public void StartAssignsEndTimeOnJob()
+        {
+            _transcodeJob.EndTime = new TimeSpan(0, 2, 0);
+
+            _transcoder.Start(_transcodeJob);
+
+            Assert.AreEqual(_transcodeJob.EndTime, _ffmpegJob?.EndTime);
+            Assert.IsNull(_ffmpegJob?.Duration);
+            Assert.IsNull(_ffmpegJob?.StartTime);
+        }
+
+        [TestMethod]
+        public void StartAssignsDurationOnJobForStartAndEndTimes()
+        {
+            _transcodeJob.StartTime = new TimeSpan(0, 1, 0);
+            _transcodeJob.EndTime = new TimeSpan(0, 2, 30);
+
+            _transcoder.Start(_transcodeJob);
+
+            Assert.AreEqual(_transcodeJob.StartTime, _ffmpegJob?.StartTime);
+            Assert.AreEqual(new TimeSpan(0, 1, 30), _ffmpegJob?.Duration);
+            Assert.IsNull(_ffmpegJob?.EndTime);
+        }
+
+        [TestMethod]
+        public void StartDoesNotAssignTimeOnJobByDefault()
+        {
+            _transcoder.Start(_transcodeJob);
+
+            Assert.IsNull(_ffmpegJob?.StartTime);
+            Assert.IsNull(_ffmpegJob?.Duration);
+            Assert.IsNull(_ffmpegJob?.EndTime);
+        }
+
+        [TestMethod]
         public void StartDoesNotAssignMaxMuxingQueueSizeOnJobByDefault()
         {
             _transcoder.Start(_transcodeJob);
@@ -647,6 +694,25 @@ namespace Tricycle.Media.FFmpeg.Tests
             Assert.AreEqual(0.139, status.Speed);
             Assert.AreEqual(new TimeSpan(0, 1, 2, 47, 610), status.Time);
             Assert.AreEqual(new TimeSpan(0, 2, 30, 35, 36), status.Eta);
+        }
+
+        [TestMethod]
+        public void CalculatesStatusPercentForTrimmedJob()
+        {
+            TranscodeStatus status = null;
+
+            _transcodeJob.SourceInfo.Duration = new TimeSpan(0, 10, 0);
+            _transcodeJob.StartTime = new TimeSpan(0, 1, 0);
+            _transcodeJob.EndTime = new TimeSpan(0, 3, 0);
+
+            _transcoder.Start(_transcodeJob);
+            _transcoder.StatusChanged += s => status = s;
+
+            _process.ErrorDataReceived += Raise.Event<Action<string>>(
+                "frame= 100 fps=10 q=20.0 size= 1000kB time=00:01:00.00 bitrate=1000kbits/s speed=1x");
+
+            Assert.IsNotNull(status);
+            Assert.AreEqual(0.5, status.Percent);
         }
 
         [TestMethod]

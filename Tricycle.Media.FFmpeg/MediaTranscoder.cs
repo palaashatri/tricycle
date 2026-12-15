@@ -89,7 +89,7 @@ namespace Tricycle.Media.FFmpeg
 
             if (job.SourceInfo != null)
             {
-                _sourceDuration = job.SourceInfo.Duration;
+                _sourceDuration = GetOutputDuration(job);
             }
         }
 
@@ -123,10 +123,31 @@ namespace Tricycle.Media.FFmpeg
             result.Format = GetFormatName(job.Format);
             result.Metadata = job.Metadata;
 
+            TimeSpan? duration = null;
+
+            if (job.EndTime.HasValue)
+            {
+                duration = job.EndTime.Value - (job.StartTime ?? TimeSpan.Zero);
+            }
+
+            result.StartTime = job.StartTime;
+
+            // -ss before -i resets the output timestamps, so -to after -i would be relative to
+            // the sought position. -t expresses the trimmed length unambiguously.
+            if (duration.HasValue && job.StartTime.HasValue)
+            {
+                result.Duration = duration;
+            }
+            else if (job.EndTime.HasValue)
+            {
+                result.EndTime = job.EndTime;
+            }
+
             // This is a workaround for subtitle overlays with MKV reporting an incorrect duration
             if ((job.Format == ContainerFormat.Mkv) && (job.HardSubtitles?.SourceStreamIndex != null))
             {
-                result.Duration = job.SourceInfo.Duration;
+                result.EndTime = null;
+                result.Duration = duration ?? job.SourceInfo.Duration;
             }
 
             var trueHdStreams =
@@ -340,6 +361,22 @@ namespace Tricycle.Media.FFmpeg
         #endregion
 
         #region Private
+
+        static TimeSpan GetOutputDuration(TranscodeJob job)
+        {
+            TimeSpan result = job.SourceInfo.Duration;
+
+            if (job.EndTime.HasValue)
+            {
+                result = job.EndTime.Value - (job.StartTime ?? TimeSpan.Zero);
+            }
+            else if (job.StartTime.HasValue)
+            {
+                result -= job.StartTime.Value;
+            }
+
+            return result > TimeSpan.Zero ? result : job.SourceInfo.Duration;
+        }
 
         string GetAudioCodecName(FFmpegConfig config, AudioFormat format)
         {

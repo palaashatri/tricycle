@@ -10,10 +10,11 @@ namespace Tricycle.Media.FFmpeg.Serialization.Argument
             if (value is TimeSpan timeSpan)
             {
                 var builder = new StringBuilder();
+                int hours = (int)timeSpan.TotalHours;
 
-                if (timeSpan.Hours > 0)
+                if (hours > 0)
                 {
-                    builder.Append($"{timeSpan.Hours:00}:");
+                    builder.Append($"{hours:00}:");
                 }
 
                 builder.Append($"{timeSpan.Minutes:00}:{timeSpan.Seconds:00}");

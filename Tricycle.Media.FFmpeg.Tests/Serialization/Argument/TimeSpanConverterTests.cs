@@ -35,6 +35,12 @@ namespace Tricycle.Media.FFmpeg.Tests.Serialization.Argument
         }
 
         [TestMethod]
+        public void ConvertIncludesTotalHours()
+        {
+            Assert.AreEqual("-ss 26:03:04", _converter.Convert("-ss", new TimeSpan(1, 2, 3, 4)));
+        }
+
+        [TestMethod]
         public void ConvertIncludesMilliseconds()
         {
             Assert.AreEqual("-ss 27:00.009", _converter.Convert("-ss", new TimeSpan(0, 0, 27, 0, 9)));
