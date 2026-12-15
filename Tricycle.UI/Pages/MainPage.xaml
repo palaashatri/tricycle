@@ -41,6 +41,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition>
@@ -52,6 +53,7 @@
                             </RowDefinition.Height>
                         </RowDefinition>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <FlexLayout IsVisible="{Binding IsSourceInfoVisible}" Grid.Column="1" Grid.Row="0">
                         <local:Pill Text="{Binding SourceDuration}" Margin="{StaticResource PillMargin}" />
@@ -62,11 +64,30 @@
                                     Margin="{StaticResource PillMargin}" />
                     </FlexLayout>
                     <Label Text="{loc:Translate Key=Source}" VerticalOptions="Center" Grid.Column="0" Grid.Row="1" />
-                    <Entry IsReadOnly="true" Text="{Binding SourceName}" Grid.Column="1" Grid.Row="1" />
+                    <Entry Placeholder="{loc:Translate Key=SourceHint}"
+                           Text="{Binding SourceName}"
+                           Completed="OnSourceEntryCompleted"
+                           Grid.Column="1"
+                           Grid.Row="1" />
                     <local:PlatformButton Source="Images/folder-open.png"
                                           Command="{Binding SourceSelectCommand}"
                                           Grid.Column="2"
                                           Grid.Row="1" />
+                    <local:PlatformButton Source="Images/folder-browse.png"
+                                          Command="{Binding FolderSelectCommand}"
+                                          Grid.Column="3"
+                                          Grid.Row="1" />
+                    <local:BindablePicker IsVisible="{Binding IsSourceOptionsVisible}"
+                                          ItemsSource="{Binding SourceOptions}"
+                                          SelectedItem="{Binding SelectedSourceOption}"
+                                          Grid.Column="1"
+                                          Grid.ColumnSpan="2"
+                                          Grid.Row="2" />
+                    <Button Text="{loc:Translate Key=AddAllToQueue}"
+                            IsVisible="{Binding IsSourceOptionsVisible}"
+                            Command="{Binding AddAllToQueueCommand}"
+                            Grid.Column="3"
+                            Grid.Row="2" />
                 </Grid>
                 <FlexLayout JustifyContent="SpaceEvenly" Wrap="Wrap">
                     <local:FramedPanel Title="{loc:Translate Key=Video}"
@@ -393,6 +414,78 @@
                                     Command="{Binding AddTagCommand}"
                                     Grid.ColumnSpan="2"
                                     Grid.Row="4" />
+                        </Grid>
+                    </local:FramedPanel>
+                    <local:FramedPanel Title="{loc:Translate Key=Queue}"
+                                       FlexLayout.Basis="{StaticResource PanelWidth}"
+                                       HeightRequest="{StaticResource PanelHeight}">
+                        <Grid RowSpacing="10" Margin="{StaticResource PanelPadding}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <ListView BackgroundColor="Transparent"
+                                      HasUnevenRows="True"
+                                      SelectionMode="None"
+                                      ItemsSource="{Binding QueueItems}"
+                                      Grid.Row="0">
+                                <ListView.HeightRequest>
+                                    <OnPlatform x:TypeArguments="x:Double">
+                                        <On Platform="macOS" Value="270" />
+                                        <On Platform="WPF" Value="320" />
+                                    </OnPlatform>
+                                </ListView.HeightRequest>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <ViewCell>
+                                            <Grid Padding="0, 2, 5, 2" ColumnSpacing="5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Label Text="{Binding SourceName}"
+                                                       FontSize="Micro"
+                                                       LineBreakMode="MiddleTruncation"
+                                                       Grid.Column="0"
+                                                       Grid.Row="0" />
+                                                <Label Text="{Binding DestinationName}"
+                                                       FontSize="Micro"
+                                                       LineBreakMode="MiddleTruncation"
+                                                       Grid.Column="0"
+                                                       Grid.Row="1" />
+                                                <Label Text="{Binding StatusText}"
+                                                       FontSize="Micro"
+                                                       Grid.Column="0"
+                                                       Grid.Row="2" />
+                                                <local:PlatformButton Source="Images/trash.png"
+                                                                      Command="{Binding RemoveCommand}"
+                                                                      VerticalOptions="Center"
+                                                                      Grid.Column="1"
+                                                                      Grid.RowSpan="3" />
+                                            </Grid>
+                                        </ViewCell>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <FlexLayout Wrap="Wrap" JustifyContent="SpaceEvenly" Grid.Row="1">
+                                <Button Text="{loc:Translate Key=AddToQueue}"
+                                        Command="{Binding AddToQueueCommand}"
+                                        Margin="2" />
+                                <Button Text="{loc:Translate Key=AddAllToQueue}"
+                                        Command="{Binding AddAllToQueueCommand}"
+                                        Margin="2" />
+                                <Button Text="{loc:Translate Key=StartQueue}"
+                                        Command="{Binding StartQueueCommand}"
+                                        Margin="2" />
+                                <Button Text="{loc:Translate Key=ClearQueue}"
+                                        Command="{Binding ClearQueueCommand}"
+                                        Margin="2" />
+                            </FlexLayout>
                         </Grid>
                     </local:FramedPanel>
                 </FlexLayout>

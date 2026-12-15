@@ -95,7 +95,12 @@ namespace Tricycle.UI.macOS
             string ffmpegPath = Path.Combine(resourcePath, "Tools", "FFmpeg");
             string ffmpegFileName = Path.Combine(ffmpegPath, "ffmpeg");
             string userPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string userConfigPath = Path.Combine(userPath, "Library", "Preferences", "Tricycle");
+            string executableDirectory = Path.GetDirectoryName(NSBundle.MainBundle.ExecutablePath);
+            var appPaths = AppPaths.Resolve(executableDirectory,
+                                            File.Exists,
+                                            Path.Combine(userPath, "Library", "Preferences", "Tricycle"),
+                                            Path.Combine(userPath, "Library", "Logs", "Tricycle"));
+            string userConfigPath = appPaths.ConfigDirectory;
             var processCreator = new Func<IProcess>(() => new ProcessWrapper());
             var processRunner = new ProcessRunner(processCreator);
             var fileSystem = new FileSystem();
@@ -130,7 +135,7 @@ namespace Tricycle.UI.macOS
 
             if (tricycleConfigManager.Config.Trace)
             {
-                EnableLogging(userPath);
+                EnableLogging(appPaths.LogDirectory);
             }
 
             _templateManager.ConfigChanged += config => PopulateTemplateMenu();
@@ -299,10 +304,8 @@ namespace Tricycle.UI.macOS
             return new Coordinate<nfloat>(x, y);
         }
 
-        void EnableLogging(string userPath)
+        void EnableLogging(string userLogPath)
         {
-            string userLogPath = Path.Combine(userPath, "Library", "Logs", "Tricycle");
-
             if (!Directory.Exists(userLogPath))
             {
                 try

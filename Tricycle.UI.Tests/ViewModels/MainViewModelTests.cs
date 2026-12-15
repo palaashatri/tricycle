@@ -36,6 +36,7 @@ namespace Tricycle.UI.Tests
 
         MainViewModel _viewModel;
         IFileBrowser _fileBrowser;
+        IFolderBrowser _folderBrowser;
         FileBrowserResult _fileBrowserResult;
         IMediaInspector _mediaInspector;
         VideoStreamInfo _videoStream;
@@ -67,6 +68,7 @@ namespace Tricycle.UI.Tests
         public void Setup()
         {
             _fileBrowser = Substitute.For<IFileBrowser>();
+            _folderBrowser = Substitute.For<IFolderBrowser>();
             _mediaInspector = Substitute.For<IMediaInspector>();
             _mediaTranscoder = Substitute.For<IMediaTranscoder>();
             _cropDetector = Substitute.For<ICropDetector>();
@@ -90,6 +92,7 @@ namespace Tricycle.UI.Tests
             _languageService = Substitute.For<ILanguageService>();
             _defaultDestinationDirectory = Path.Combine("Users", "fred", "Movies");
             _viewModel = new MainViewModel(_fileBrowser,
+                                           _folderBrowser,
                                            _mediaInspector,
                                            _mediaTranscoder,
                                            _cropDetector,
@@ -5569,6 +5572,326 @@ namespace Tricycle.UI.Tests
 
         #endregion
 
+        #region Queue and source expansion
+
+        [TestMethod]
+        public void OpensFolderBrowserWhenSelectingFolder()
+        {
+            _folderBrowser.Browse(Arg.Any<string>()).Returns(new FolderBrowserResult());
+
+            _viewModel.FolderSelectCommand.Execute(null);
+
+            _folderBrowser.Received().Browse(Arg.Any<string>());
+        }
+
+        [TestMethod]
+        public void ShowsSourceOptionsForMultipleFolderMatches()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file1 = Path.Combine(folder, "a.mkv");
+            var file2 = Path.Combine(folder, "b.mp4");
+
+            SetupFolder(folder, file1, file2);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+
+            Assert.AreEqual(2, _viewModel.SourceOptions?.Count);
+            Assert.IsTrue(_viewModel.IsSourceOptionsVisible);
+        }
+
+        [TestMethod]
+        public void OpensFirstMatchWhenMultipleFilesAreFound()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file1 = Path.Combine(folder, "a.mkv");
+            var file2 = Path.Combine(folder, "b.mp4");
+
+            SetupFolder(folder, file1, file2);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+
+            _mediaInspector.Received().Inspect(file1);
+        }
+
+        [TestMethod]
+        public void OpensSingleMatchDirectlyAndHidesOptions()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file = Path.Combine(folder, "a.mkv");
+
+            SetupFolder(folder, file);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+
+            _mediaInspector.Received().Inspect(file);
+            Assert.IsFalse(_viewModel.IsSourceOptionsVisible);
+            Assert.AreEqual(1, _viewModel.SourceOptions?.Count);
+        }
+
+        [TestMethod]
+        public void IgnoresNonMediaFilesWhenExpandingAFolder()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file1 = Path.Combine(folder, "a.mkv");
+            var file2 = Path.Combine(folder, "b.mp4");
+            var notes = Path.Combine(folder, "notes.txt");
+
+            SetupFolder(folder, file1, notes, file2);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+
+            Assert.AreEqual(2, _viewModel.SourceOptions?.Count);
+            Assert.IsFalse(_viewModel.SourceOptions.Any(o => object.Equals(o.Value, notes)));
+        }
+
+        [TestMethod]
+        public void AlertsWhenNoMediaFilesAreFound()
+        {
+            var folder = Path.Combine("Volumes", "Empty");
+
+            SetupFolder(folder);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+
+            _appManager.Received().Alert("No Media Files",
+                                         Arg.Any<string>(),
+                                         Severity.Warning);
+            Assert.IsFalse(_viewModel.IsSourceOptionsVisible);
+        }
+
+        [TestMethod]
+        public void OpensAnotherMatchWhenSelected()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file1 = Path.Combine(folder, "a.mkv");
+            var file2 = Path.Combine(folder, "b.mp4");
+
+            SetupFolder(folder, file1, file2);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+            _viewModel.SelectedSourceOption = _viewModel.SourceOptions.Last();
+
+            _mediaInspector.Received().Inspect(file2);
+        }
+
+        [TestMethod]
+        public void ExpandsATypedPattern()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file1 = Path.Combine(folder, "a.mkv");
+
+            _fileSystem.Directory.Exists(folder).Returns(true);
+            _fileSystem.Directory.GetFiles(folder).Returns(new[] { file1 });
+            _fileSystem.Directory.GetDirectories(folder).Returns(new string[0]);
+            _viewModel.SourceName = Path.Combine(folder, "*.mkv");
+
+            _viewModel.SourceOpenCommand.Execute(null);
+
+            _mediaInspector.Received().Inspect(file1);
+        }
+
+        [TestMethod]
+        public void AddsAllMatchesToQueue()
+        {
+            var folder = Path.Combine("Volumes", "Media");
+            var file1 = Path.Combine(folder, "a.mkv");
+            var file2 = Path.Combine(folder, "b.mp4");
+
+            SetupFolder(folder, file1, file2);
+
+            _viewModel.FolderSelectCommand.Execute(null);
+            _viewModel.AddAllToQueueCommand.Execute(null);
+
+            Assert.AreEqual(2, _viewModel.QueueItems.Count);
+            CollectionAssert.AreEquivalent(new[] { file1, file2 },
+                                           _viewModel.QueueItems.Select(i => i.SourceName).ToArray());
+        }
+
+        [TestMethod]
+        public void AddsToQueueFromCurrentSettings()
+        {
+            SelectSource();
+
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            var item = _viewModel.QueueItems.Single();
+
+            Assert.AreEqual(QueueStatus.Pending, item.Status);
+            Assert.AreEqual(_viewModel.SourceName, item.SourceName);
+            Assert.AreEqual(_viewModel.DestinationName, item.DestinationName);
+            Assert.IsNotNull(item.Settings);
+        }
+
+        [TestMethod]
+        public void CannotAddToQueueWithoutAValidSource()
+        {
+            Assert.IsFalse(_viewModel.AddToQueueCommand.CanExecute(null));
+
+            SelectSource();
+
+            Assert.IsTrue(_viewModel.AddToQueueCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void QueueItemSettingsAreASnapshot()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            var item = _viewModel.QueueItems.Single();
+            var quality = item.Settings.Video.Quality;
+
+            _viewModel.Quality = 0.9;
+
+            Assert.AreEqual(quality, item.Settings.Video.Quality);
+        }
+
+        [TestMethod]
+        public void RemovesAQueueItem()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            _viewModel.QueueItems.Single().RemoveCommand.Execute(null);
+
+            Assert.AreEqual(0, _viewModel.QueueItems.Count);
+        }
+
+        [TestMethod]
+        public void ClearsTheQueue()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            _viewModel.ClearQueueCommand.Execute(null);
+
+            Assert.AreEqual(0, _viewModel.QueueItems.Count);
+        }
+
+        [TestMethod]
+        public void StartQueueIsDisabledWhenEmpty()
+        {
+            Assert.IsFalse(_viewModel.StartQueueCommand.CanExecute(null));
+
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            Assert.IsTrue(_viewModel.StartQueueCommand.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void StartQueueProcessesItemsSequentially()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            var items = _viewModel.QueueItems.ToArray();
+
+            _viewModel.StartQueueCommand.Execute(null);
+
+            Assert.IsTrue(_viewModel.IsQueueRunning);
+            Assert.AreEqual(QueueStatus.Running, items[0].Status);
+            Assert.AreEqual(QueueStatus.Pending, items[1].Status);
+            _mediaTranscoder.Received(1).Start(Arg.Any<TranscodeJob>());
+
+            _mediaTranscoder.Completed += Raise.Event<Action>();
+
+            Assert.AreEqual(QueueStatus.Completed, items[0].Status);
+            Assert.AreEqual(QueueStatus.Running, items[1].Status);
+            _mediaTranscoder.Received(2).Start(Arg.Any<TranscodeJob>());
+
+            _mediaTranscoder.Completed += Raise.Event<Action>();
+
+            Assert.AreEqual(QueueStatus.Completed, items[1].Status);
+            Assert.IsFalse(_viewModel.IsQueueRunning);
+        }
+
+        [TestMethod]
+        public void MarksAQueueItemFailedWhenTranscodingFails()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.StartQueueCommand.Execute(null);
+
+            _mediaTranscoder.Failed += Raise.Event<Action<string>>("boom");
+
+            Assert.AreEqual(QueueStatus.Failed, _viewModel.QueueItems.Single().Status);
+            Assert.IsFalse(_viewModel.IsQueueRunning);
+        }
+
+        [TestMethod]
+        public void ContinuesTheQueueAfterAFailedItem()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            var items = _viewModel.QueueItems.ToArray();
+
+            _viewModel.StartQueueCommand.Execute(null);
+            _mediaTranscoder.Failed += Raise.Event<Action<string>>("boom");
+
+            Assert.AreEqual(QueueStatus.Failed, items[0].Status);
+            Assert.AreEqual(QueueStatus.Running, items[1].Status);
+
+            _mediaTranscoder.Completed += Raise.Event<Action>();
+
+            Assert.AreEqual(QueueStatus.Completed, items[1].Status);
+        }
+
+        [TestMethod]
+        public void DoesNotStartAQueueJobConcurrently()
+        {
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.AddToQueueCommand.Execute(null);
+
+            _viewModel.StartQueueCommand.Execute(null);
+            _viewModel.StartQueueCommand.Execute(null);
+
+            _mediaTranscoder.Received(1).Start(Arg.Any<TranscodeJob>());
+        }
+
+        [TestMethod]
+        public void QuittingStopsTheRunningQueueJob()
+        {
+            _appManager.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.StartQueueCommand.Execute(null);
+
+            var item = _viewModel.QueueItems.Single();
+
+            _appManager.Quitting += Raise.Event<Action>();
+
+            Assert.AreEqual(QueueStatus.Failed, item.Status);
+            Assert.IsFalse(_viewModel.IsQueueRunning);
+            _appManager.Received().RaiseQuitConfirmed();
+        }
+
+        [TestMethod]
+        public void CancellingQuitKeepsTheQueueRunning()
+        {
+            _appManager.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(false);
+            SelectSource();
+            _viewModel.AddToQueueCommand.Execute(null);
+            _viewModel.StartQueueCommand.Execute(null);
+
+            var item = _viewModel.QueueItems.Single();
+
+            _appManager.Quitting += Raise.Event<Action>();
+
+            Assert.AreEqual(QueueStatus.Running, item.Status);
+            Assert.IsTrue(_viewModel.IsQueueRunning);
+            _appManager.DidNotReceive().RaiseQuitConfirmed();
+
+            _mediaTranscoder.Completed += Raise.Event<Action>();
+        }
+
+        #endregion
+
         #region Helper Methods
 
         TricycleConfig CreateDefaultTricycleConfig()
@@ -5608,6 +5931,18 @@ namespace Tricycle.UI.Tests
         void SelectSource()
         {
             _viewModel.SourceSelectCommand.Execute(null);
+        }
+
+        void SetupFolder(string folder, params string[] files)
+        {
+            _fileSystem.Directory.Exists(folder).Returns(true);
+            _fileSystem.Directory.GetFiles(folder).Returns(files);
+            _fileSystem.Directory.GetDirectories(folder).Returns(new string[0]);
+            _folderBrowser.Browse(Arg.Any<string>()).Returns(new FolderBrowserResult()
+            {
+                Confirmed = true,
+                FolderName = folder
+            });
         }
 
         void SelectDestination()

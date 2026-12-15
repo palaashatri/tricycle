@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO.Abstractions;
 using Tricycle.Globalization;
@@ -27,6 +28,7 @@ namespace Tricycle.UI.Pages
 
             _viewModel = new MainViewModel(
                 AppState.IocContainer.GetInstance<IFileBrowser>(),
+                AppState.IocContainer.GetInstance<IFolderBrowser>(),
                 AppState.IocContainer.GetInstance<IMediaInspector>(),
                 AppState.IocContainer.GetInstance<IMediaTranscoder>(),
                 AppState.IocContainer.GetInstance<ICropDetector>(),
@@ -47,6 +49,14 @@ namespace Tricycle.UI.Pages
         public TranscodeJob GetTranscodeJob()
         {
             return _viewModel.GetTranscodeJob();
+        }
+
+        void OnSourceEntryCompleted(object sender, EventArgs e)
+        {
+            if (_viewModel.SourceOpenCommand.CanExecute(null))
+            {
+                _viewModel.SourceOpenCommand.Execute(null);
+            }
         }
 
         protected override void OnAppearing()

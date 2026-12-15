@@ -41,6 +41,7 @@ namespace Tricycle.UI.ViewModels
         #region Fields
 
         readonly IFileBrowser _fileBrowser;
+        readonly IFolderBrowser _folderBrowser;
         readonly IMediaInspector _mediaInspector;
         readonly IMediaTranscoder _mediaTranscoder;
         readonly ICropDetector _cropDetector;
@@ -120,12 +121,20 @@ namespace Tricycle.UI.ViewModels
         bool _isDestinationSelectionEnabled = false;
         bool _isStartEnabled = false;
         bool _hasRestoredLastUsedSettings = false;
+        IList<ListItem> _sourceOptions;
+        ListItem _selectedSourceOption;
+        bool _isUpdatingSourceOptions;
+        readonly ObservableCollection<QueueItemViewModel> _queueItems = new ObservableCollection<QueueItemViewModel>();
+        bool _isQueueRunning;
+        bool _isQueueCancelled;
+        TaskCompletionSource<bool> _queueJobCompletion;
 
         #endregion
 
         #region Constructors
 
         public MainViewModel(IFileBrowser fileBrowser,
+                             IFolderBrowser folderBrowser,
                              IMediaInspector mediaInspector,
                              IMediaTranscoder mediaTranscoder,
                              ICropDetector cropDetector,
@@ -141,6 +150,7 @@ namespace Tricycle.UI.ViewModels
                              string defaultDestinationDirectory)
         {
             _fileBrowser = fileBrowser;
+            _folderBrowser = folderBrowser;
             _mediaInspector = mediaInspector;
             _mediaTranscoder = mediaTranscoder;
             _cropDetector = cropDetector;
@@ -169,6 +179,8 @@ namespace Tricycle.UI.ViewModels
 
             SourceSelectCommand = new Command(async () => await SelectSource(),
                                               () => _isSourceSelectionEnabled);
+            SourceOpenCommand = new Command(async () => await OpenTypedSource());
+            FolderSelectCommand = new Command(async () => await SelectFolder());
             DestinationSelectCommand = new Command(async () => await SelectDestination(),
                                                    () => _isDestinationSelectionEnabled);
             StartCommand = new Command(ToggleRunning,
@@ -176,6 +188,14 @@ namespace Tricycle.UI.ViewModels
             PreviewCommand = new Command(() => _appManager.RaiseModalOpened(Modal.Preview),
                                          () => _isStartEnabled && !_isRunning);
             AddTagCommand = new Command(AddTag);
+            AddToQueueCommand = new Command(AddToQueue,
+                                            () => _isStartEnabled && !_isRunning && !_isQueueRunning);
+            AddAllToQueueCommand = new Command(AddAllToQueue,
+                                               () => (SourceOptions?.Count > 1) && !_isRunning && !_isQueueRunning);
+            StartQueueCommand = new Command(async () => await StartQueue(),
+                                            () => HasPendingQueueItems && !_isQueueRunning);
+            ClearQueueCommand = new Command(ClearQueue,
+                                            () => !_isQueueRunning && QueueItems.Any(i => i.Status != QueueStatus.Running));
 
             ContainerFormatOptions = GetContainerFormatOptions();
             SelectedContainerFormat = ContainerFormatOptions?.FirstOrDefault();
@@ -574,6 +594,10 @@ namespace Tricycle.UI.ViewModels
 
         public ICommand SourceSelectCommand { get; }
 
+        public ICommand SourceOpenCommand { get; }
+
+        public ICommand FolderSelectCommand { get; }
+
         public ICommand DestinationSelectCommand { get; }
 
         public ICommand PreviewCommand { get; }
@@ -581,6 +605,70 @@ namespace Tricycle.UI.ViewModels
         public ICommand StartCommand { get; }
 
         public ICommand AddTagCommand { get; }
+
+        public ICommand AddToQueueCommand { get; }
+
+        public ICommand AddAllToQueueCommand { get; }
+
+        public ICommand StartQueueCommand { get; }
+
+        public ICommand ClearQueueCommand { get; }
+
+        /// <summary>
+        /// Gets the media files found for the current folder or pattern.
+        /// </summary>
+        public IList<ListItem> SourceOptions
+        {
+            get => _sourceOptions;
+            private set
+            {
+                SetProperty(ref _sourceOptions, value);
+                RaisePropertyChanged(nameof(IsSourceOptionsVisible));
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the source selected from <see cref="SourceOptions"/>.
+        /// Changing the selection opens the file.
+        /// </summary>
+        public ListItem SelectedSourceOption
+        {
+            get => _selectedSourceOption;
+            set
+            {
+                if (object.Equals(_selectedSourceOption, value))
+                {
+                    return;
+                }
+
+                _selectedSourceOption = value;
+                RaisePropertyChanged();
+
+                if (!_isUpdatingSourceOptions && value?.Value is string fileName)
+                {
+                    _appManager.RaiseFileOpened(fileName);
+                }
+            }
+        }
+
+        public bool IsSourceOptionsVisible => _sourceOptions?.Count > 1;
+
+        /// <summary>
+        /// Gets the jobs in the queue. The queue is in-memory only.
+        /// </summary>
+        public ObservableCollection<QueueItemViewModel> QueueItems => _queueItems;
+
+        public bool IsQueueRunning
+        {
+            get => _isQueueRunning;
+            private set
+            {
+                SetProperty(ref _isQueueRunning, value);
+                UpdateQueueCommands();
+            }
+        }
+
+        bool HasPendingQueueItems => _queueItems.Any(i => i.Status == QueueStatus.Pending);
 
         #endregion
 
@@ -603,8 +691,111 @@ namespace Tricycle.UI.ViewModels
 
             if (result.Confirmed)
             {
+                ClearSourceOptions();
                 _appManager.RaiseFileOpened(result.FileName);
             }
+        }
+
+        async Task SelectFolder()
+        {
+            var result = await _folderBrowser.Browse(GetCurrentSourceDirectory());
+
+            if (result.Confirmed)
+            {
+                LoadSourceOptions(result.FolderName);
+            }
+        }
+
+        Task OpenTypedSource()
+        {
+            string source = SourceExpander.Normalize(SourceName);
+
+            if (string.IsNullOrEmpty(source))
+            {
+                return Task.CompletedTask;
+            }
+
+            if (!SourceExpander.IsPattern(source) && _fileSystem.File.Exists(source))
+            {
+                ClearSourceOptions();
+                _appManager.RaiseFileOpened(source);
+                return Task.CompletedTask;
+            }
+
+            LoadSourceOptions(source);
+
+            return Task.CompletedTask;
+        }
+
+        void LoadSourceOptions(string source)
+        {
+            var files = SourceExpander.Expand(source, _fileSystem);
+
+            if (files.Count == 0)
+            {
+                ClearSourceOptions();
+                _appManager.Alert(Strings.Get("NoMediaFiles"),
+                                  Strings.Get("NoMediaFilesMessage"),
+                                  Severity.Warning);
+                return;
+            }
+
+            _isUpdatingSourceOptions = true;
+
+            try
+            {
+                SourceOptions = files.Select(f => new ListItem(Path.GetFileName(f), f)).ToList();
+                SelectedSourceOption = SourceOptions.FirstOrDefault();
+            }
+            finally
+            {
+                _isUpdatingSourceOptions = false;
+            }
+
+            UpdateQueueCommands();
+
+            // Keep the primary file flowing through the existing probe/settings path.
+            _appManager.RaiseFileOpened(files[0]);
+        }
+
+        void ClearSourceOptions()
+        {
+            if ((_sourceOptions == null) && (_selectedSourceOption == null))
+            {
+                return;
+            }
+
+            _isUpdatingSourceOptions = true;
+
+            try
+            {
+                SourceOptions = null;
+                _selectedSourceOption = null;
+                RaisePropertyChanged(nameof(SelectedSourceOption));
+            }
+            finally
+            {
+                _isUpdatingSourceOptions = false;
+            }
+
+            UpdateQueueCommands();
+        }
+
+        string GetCurrentSourceDirectory()
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(SourceName) && _fileSystem.File.Exists(SourceName))
+                {
+                    return Path.GetDirectoryName(SourceName);
+                }
+            }
+            catch (ArgumentException)
+            {
+                Trace.WriteLine("The current source name is not a valid path.");
+            }
+
+            return null;
         }
 
         async Task SelectDestination()
@@ -884,6 +1075,7 @@ namespace Tricycle.UI.ViewModels
 
             startCommand.ChangeCanExecute();
             previewCommand.ChangeCanExecute();
+            UpdateQueueCommands();
             _appManager.RaiseReady();
             _appManager.RaiseSourceSelected(isValid);
         }
@@ -1424,6 +1616,223 @@ namespace Tricycle.UI.ViewModels
             audioOutput.TrackSelected -= OnAudioTrackSelected;
         }
 
+        void AddToQueue()
+        {
+            AddQueueItem(SourceName, DestinationName, TryGetCurrentSettings());
+        }
+
+        void AddAllToQueue()
+        {
+            if ((SourceOptions == null) || (SourceOptions.Count < 2))
+            {
+                return;
+            }
+
+            var settings = TryGetCurrentSettings();
+
+            foreach (var option in SourceOptions)
+            {
+                if (!(option.Value is string sourceName))
+                {
+                    continue;
+                }
+
+                string destinationName =
+                    object.Equals(option, SelectedSourceOption) && !string.IsNullOrWhiteSpace(DestinationName)
+                        ? DestinationName
+                        : GetDefaultDestinationName(sourceName);
+
+                AddQueueItem(sourceName, destinationName, settings);
+            }
+        }
+
+        JobTemplate TryGetCurrentSettings()
+        {
+            if ((_sourceInfo == null) || (_primaryVideoStream == null))
+            {
+                return null;
+            }
+
+            try
+            {
+                return GetLastUsedSettings();
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"Failed to capture the current settings: {ex.Message}");
+                Debug.WriteLine(ex.StackTrace);
+
+                return null;
+            }
+        }
+
+        string GetDefaultDestinationName(string sourceFileName)
+        {
+            string fileName = Path.GetFileNameWithoutExtension(sourceFileName);
+            string directory = _configManager.Config.DestinationDirectory;
+
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                directory = _defaultDestinationDirectory;
+            }
+
+            try
+            {
+                return GetAvailableDestinationName(Path.Combine(directory, $"{fileName}.{_defaultExtension}"));
+            }
+            catch (ArgumentException ex)
+            {
+                Trace.WriteLine(ex.Message);
+
+                return GetAvailableDestinationName(Path.Combine(_defaultDestinationDirectory,
+                                                                $"{fileName}.{_defaultExtension}"));
+            }
+        }
+
+        void AddQueueItem(string sourceName, string destinationName, JobTemplate settings)
+        {
+            if (string.IsNullOrWhiteSpace(sourceName))
+            {
+                return;
+            }
+
+            var item = new QueueItemViewModel(sourceName, destinationName, settings);
+
+            item.Removed += OnQueueItemRemoved;
+            _queueItems.Add(item);
+            UpdateQueueCommands();
+        }
+
+        void OnQueueItemRemoved(QueueItemViewModel item)
+        {
+            if ((item == null) || (item.Status == QueueStatus.Running))
+            {
+                return;
+            }
+
+            item.Removed -= OnQueueItemRemoved;
+            _queueItems.Remove(item);
+            UpdateQueueCommands();
+        }
+
+        void ClearQueue()
+        {
+            if (_isQueueRunning)
+            {
+                return;
+            }
+
+            foreach (var item in _queueItems.ToList())
+            {
+                item.Removed -= OnQueueItemRemoved;
+            }
+
+            _queueItems.Clear();
+            UpdateQueueCommands();
+        }
+
+        async Task StartQueue()
+        {
+            if (_isQueueRunning || _isRunning)
+            {
+                return;
+            }
+
+            _isQueueCancelled = false;
+            IsQueueRunning = true;
+
+            try
+            {
+                while (!_isQueueCancelled)
+                {
+                    var item = _queueItems.FirstOrDefault(i => i.Status == QueueStatus.Pending);
+
+                    if (item == null)
+                    {
+                        break;
+                    }
+
+                    await ProcessQueueItem(item);
+                }
+            }
+            finally
+            {
+                _queueJobCompletion = null;
+                IsQueueRunning = false;
+            }
+        }
+
+        async Task ProcessQueueItem(QueueItemViewModel item)
+        {
+            SetQueueItemStatus(item, QueueStatus.Running);
+
+            try
+            {
+                await OpenSource(item.SourceName);
+
+                if ((_sourceInfo == null) || (_primaryVideoStream == null))
+                {
+                    SetQueueItemStatus(item, QueueStatus.Failed);
+                    return;
+                }
+
+                if (item.Settings != null)
+                {
+                    try
+                    {
+                        ApplyTemplate(item.Settings);
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.WriteLine($"Failed to apply the queued settings: {ex.Message}");
+                        Debug.WriteLine(ex.StackTrace);
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(item.DestinationName))
+                {
+                    DestinationName = GetAvailableDestinationName(item.DestinationName);
+                }
+
+                _queueJobCompletion = new TaskCompletionSource<bool>();
+
+                StartTranscode();
+
+                if (!_isRunning)
+                {
+                    _queueJobCompletion = null;
+                    SetQueueItemStatus(item, QueueStatus.Failed);
+                    return;
+                }
+
+                bool succeeded = await _queueJobCompletion.Task;
+
+                SetQueueItemStatus(item, succeeded ? QueueStatus.Completed : QueueStatus.Failed);
+            }
+            finally
+            {
+                _queueJobCompletion = null;
+            }
+        }
+
+        void SetQueueItemStatus(QueueItemViewModel item, QueueStatus status)
+        {
+            // Queue items are observed by the UI, so update them on the main thread.
+            _device.BeginInvokeOnMainThread(() =>
+            {
+                item.Status = status;
+                UpdateQueueCommands();
+            });
+        }
+
+        void UpdateQueueCommands()
+        {
+            (AddToQueueCommand as Command)?.ChangeCanExecute();
+            (AddAllToQueueCommand as Command)?.ChangeCanExecute();
+            (StartQueueCommand as Command)?.ChangeCanExecute();
+            (ClearQueueCommand as Command)?.ChangeCanExecute();
+        }
+
         void StartTranscode()
         {
             IsSpinnerVisible = true;
@@ -1517,6 +1926,12 @@ namespace Tricycle.UI.ViewModels
                 _appManager.Alert(Strings.Get("JobError"),
                                   Strings.Get("JobStopErrorMessage"),
                                   Severity.Error);
+            }
+            else if (_queueJobCompletion != null)
+            {
+                // Stopping a queued job also stops the rest of the queue.
+                _isQueueCancelled = true;
+                _queueJobCompletion.TrySetResult(false);
             }
         }
 
@@ -2421,6 +2836,7 @@ namespace Tricycle.UI.ViewModels
 
             ((Command)SourceSelectCommand).ChangeCanExecute();
             ((Command)DestinationSelectCommand).ChangeCanExecute();
+            UpdateQueueCommands();
         }
 
         string GetPercentFormat(double percent)
@@ -2583,7 +2999,15 @@ namespace Tricycle.UI.ViewModels
                 }
 
                 ResetJobState();
-                await OpenSource(SourceName);
+
+                if (_queueJobCompletion != null)
+                {
+                    _queueJobCompletion.TrySetResult(true);
+                }
+                else
+                {
+                    await OpenSource(SourceName);
+                }
             });
         }
 
@@ -2594,23 +3018,46 @@ namespace Tricycle.UI.ViewModels
                 _appManager.Alert(Strings.Get("TranscodeFailed"), error, Severity.Warning);
                 DeleteDestination();
                 ResetJobState();
-                await OpenSource(SourceName);
+
+                if (_queueJobCompletion != null)
+                {
+                    _queueJobCompletion.TrySetResult(false);
+                }
+                else
+                {
+                    await OpenSource(SourceName);
+                }
             });
         }
 
         void OnAppQuitting()
         {
-            if (IsPageVisible && (!_isRunning || ConfirmStopTranscode()))
+            if (!IsPageVisible)
             {
-                SaveLastUsedSettings();
-
-                // This raises the event outside of the current closing call stack
-                _device.StartTimer(TimeSpan.FromTicks(1), () =>
-                {
-                    _appManager.RaiseQuitConfirmed();
-                    return false;
-                });
+                return;
             }
+
+            _isQueueCancelled = true;
+
+            if (_isRunning && !ConfirmStopTranscode())
+            {
+                _isQueueCancelled = false;
+                return;
+            }
+
+            if (_queueJobCompletion != null)
+            {
+                _queueJobCompletion.TrySetResult(false);
+            }
+
+            SaveLastUsedSettings();
+
+            // This raises the event outside of the current closing call stack
+            _device.StartTimer(TimeSpan.FromTicks(1), () =>
+            {
+                _appManager.RaiseQuitConfirmed();
+                return false;
+            });
         }
 
         async Task OnConfigChanged(TricycleConfig config)

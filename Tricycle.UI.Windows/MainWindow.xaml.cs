@@ -269,7 +269,12 @@ namespace Tricycle.UI.Windows
             string ffmpegPath = Path.Combine(assetsPath, "Tools", "FFmpeg");
             string ffmpegFileName = Path.Combine(ffmpegPath, "ffmpeg.exe");
             string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string userConfigPath = Path.Combine(appDataPath, "Tricycle");
+            string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var appPaths = AppPaths.Resolve(appPath,
+                                            File.Exists,
+                                            Path.Combine(appDataPath, "Tricycle"),
+                                            Path.Combine(localAppDataPath, "Tricycle", "Logs"));
+            string userConfigPath = appPaths.ConfigDirectory;
             var processCreator = new Func<IProcess>(() => new ProcessWrapper());
             var processRunner = new ProcessRunner(processCreator);
             var fileSystem = new FileSystem();
@@ -304,7 +309,7 @@ namespace Tricycle.UI.Windows
 
             if (tricycleConfigManager.Config.Trace)
             {
-                EnableLogging();
+                EnableLogging(appPaths.LogDirectory);
             }
 
             _templateManager.ConfigChanged += config => PopulateTemplateMenu();
@@ -350,10 +355,8 @@ namespace Tricycle.UI.Windows
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Videos");
         }
 
-        void EnableLogging()
+        void EnableLogging(string userLogPath)
         {
-            string userLogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tricycle", "Logs");
-
             if (!Directory.Exists(userLogPath))
             {
                 try

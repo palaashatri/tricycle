@@ -72,6 +72,7 @@ namespace Tricycle.UI.Localization
             new Translation("Value", "Value", "Valeur"),
             new Translation("AddTag", "Add Tag", "Ajouter une étiquette"),
             new Translation("Destination", "Destination", "Destination"),
+            new Translation("SourceHint", "File, folder or pattern...", "Fichier, dossier ou motif..."),
 
             // Navigation and status
             new Translation("Preferences", "Preferences", "Préférences"),
@@ -107,6 +108,24 @@ namespace Tricycle.UI.Localization
                             "Good news! Your shiny, new video is ready.",
                             "Bonne nouvelle ! Votre nouvelle vidéo est prête."),
             new Translation("TranscodeFailed", "Transcode Failed", "Échec du transcodage"),
+
+            // Source expansion
+            new Translation("NoMediaFiles", "No Media Files", "Aucun fichier multimédia"),
+            new Translation("NoMediaFilesMessage",
+                            "No media files were found in the selected folder or for that pattern.",
+                            "Aucun fichier multimédia n'a été trouvé dans le dossier sélectionné ou pour ce motif."),
+
+            // Queue
+            new Translation("Queue", "Queue", "File d'attente"),
+            new Translation("AddToQueue", "Add to Queue", "Ajouter à la file d'attente"),
+            new Translation("AddAllToQueue", "Add All to Queue", "Tout ajouter à la file d'attente"),
+            new Translation("StartQueue", "Start Queue", "Démarrer la file d'attente"),
+            new Translation("ClearQueue", "Clear Queue", "Vider la file d'attente"),
+            new Translation("QueueStatusPending", "Pending", "En attente"),
+            new Translation("QueueStatusRunning", "Running", "En cours"),
+            new Translation("QueueStatusCompleted", "Completed", "Terminé"),
+            new Translation("QueueStatusFailed", "Failed", "Échec"),
+            new Translation("QueueStatusCancelled", "Cancelled", "Annulé"),
 
             // Preview
             new Translation("Preview", "Preview", "Aperçu"),
