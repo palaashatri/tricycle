@@ -1889,8 +1889,22 @@ namespace Tricycle.UI.ViewModels
             return result;
         }
 
+        bool CanApplyTemplate()
+        {
+            return _appManager.IsTemplateActionsEnabled() &&
+                   !_isRunning &&
+                   (_sourceInfo != null) &&
+                   (_primaryVideoStream != null);
+        }
+
         void ApplyTemplate(string name)
         {
+            if (!CanApplyTemplate())
+            {
+                Trace.WriteLine($"Ignoring template \"{name}\" because no valid source is selected.");
+                return;
+            }
+
             var template = _templateManager.Config.GetValueOrDefault(name);
 
             if (template == null)
@@ -1898,7 +1912,12 @@ namespace Tricycle.UI.ViewModels
                 return;
             }
 
-            SelectedContainerFormat = ContainerFormatOptions?.FirstOrDefault(f => object.Equals(f.Value, template.Format));
+            var containerFormat = ContainerFormatOptions?.FirstOrDefault(f => object.Equals(f.Value, template.Format));
+
+            if (containerFormat != null)
+            {
+                SelectedContainerFormat = containerFormat;
+            }
 
             if (template.Video != null)
             {

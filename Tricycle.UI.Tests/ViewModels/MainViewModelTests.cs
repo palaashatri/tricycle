@@ -72,6 +72,12 @@ namespace Tricycle.UI.Tests
             _transcodeCalculator = Substitute.For<ITranscodeCalculator>();
             _fileSystem = Substitute.For<IFileSystem>();
             _appManager = Substitute.For<IAppManager>();
+
+            bool isValidSourceSelected = false;
+
+            _appManager.IsValidSourceSelected.Returns(_ => isValidSourceSelected);
+            _appManager.When(x => x.RaiseSourceSelected(Arg.Any<bool>()))
+                       .Do(x => isValidSourceSelected = (bool)x[0]);
             _tricycleConfig = CreateDefaultTricycleConfig();
             _tricycleConfigManager = Substitute.For<IConfigManager<TricycleConfig>>();
             _tricycleConfigManager.Config = _tricycleConfig;
@@ -2264,6 +2270,54 @@ namespace Tricycle.UI.Tests
             audioOutput = _viewModel.AudioOutputs[1];
 
             Assert.AreEqual("None", audioOutput?.SelectedTrack?.ToString());
+        }
+
+        [TestMethod]
+        public void DoesNotApplyTemplateWhenNoSourceIsSelected()
+        {
+            _template.Video = new VideoTemplate()
+            {
+                CropBars = true,
+                SizePreset = "1080p"
+            };
+            _tricycleConfig.Video.SizePresets = new Dictionary<string, Dimensions>()
+            {
+                { "1080p", new Dimensions(1920, 1080) }
+            };
+
+            ApplyTemplate();
+
+            Assert.IsNull(_viewModel.SelectedVideoFormat);
+            Assert.IsNull(_viewModel.SelectedSize);
+        }
+
+        [TestMethod]
+        public void DoesNotApplyTemplateWhenSourceIsInvalid()
+        {
+            _mediaInfo.Streams = new StreamInfo[0];
+            _template.Video = new VideoTemplate()
+            {
+                CropBars = true
+            };
+
+            SelectSource();
+            ApplyTemplate();
+
+            Assert.IsNull(_viewModel.SelectedVideoFormat);
+        }
+
+        [TestMethod]
+        public void DoesNotApplyTemplateWhenSourceInfoIsMissing()
+        {
+            _appManager.IsValidSourceSelected.Returns(true);
+            _template.Video = new VideoTemplate()
+            {
+                CropBars = true
+            };
+
+            ApplyTemplate();
+
+            Assert.IsNull(_viewModel.SelectedVideoFormat);
         }
 
         [TestMethod]

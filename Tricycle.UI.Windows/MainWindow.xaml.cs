@@ -22,6 +22,7 @@ using Tricycle.Media.FFmpeg.Serialization.Argument;
 using Tricycle.Models;
 using Tricycle.Models.Config;
 using Tricycle.Models.Templates;
+using Tricycle.UI;
 using Tricycle.Utilities;
 using Xamarin.Forms;
 using Xamarin.Forms.Platform.WPF;
@@ -56,9 +57,11 @@ namespace Tricycle.UI.Windows
         {
             _appManager = new AppManager(this);
 
-            _appManager.Busy += OnBusyChange;
-            _appManager.Ready += OnBusyChange;
+            _appManager.Busy += OnAppStateChanged;
+            _appManager.Ready += OnAppStateChanged;
             _appManager.SourceSelected += OnSourceSelected;
+            _appManager.ModalOpened += modal => OnAppStateChanged();
+            _appManager.ModalClosed += OnAppStateChanged;
             _appManager.QuitConfirmed += Close;
 
             InitializeAppState();
@@ -170,7 +173,6 @@ namespace Tricycle.UI.Windows
             _templatesItem.Items.Add(new Separator());
 
             PopulateTemplateMenu();
-            ToggleTemplateMenuItems(false);
 
             var helpItem = CreateMenuItem("_Help");
 
@@ -184,6 +186,11 @@ namespace Tricycle.UI.Windows
 
         void PopulateTemplateMenu()
         {
+            if (_templatesItem == null)
+            {
+                return;
+            }
+
             // There are 3 items that are static
             for (int i = _templatesItem.Items.Count - 1; i > 2; i--)
             {
@@ -194,6 +201,9 @@ namespace Tricycle.UI.Windows
             {
                 _templatesItem.Items.Add(CreateTemplateMenuItem(name));
             }
+
+            // Newly created items default to enabled, so re-apply the current state.
+            UpdateTemplateMenuItems();
         }
 
         MenuItem CreateTemplateMenuItem(string name)
@@ -222,6 +232,21 @@ namespace Tricycle.UI.Windows
             {
                 ((MenuItem)_templatesItem.Items[i]).IsEnabled = isEnabled;
             }
+        }
+
+        void UpdateTemplateMenuItems()
+        {
+            if ((_previewItem == null) || (_templatesItem == null))
+            {
+                return;
+            }
+
+            bool isEnabled = _appManager.IsTemplateActionsEnabled();
+
+            _previewItem.IsEnabled = isEnabled;
+            _saveTemplateItem.IsEnabled = isEnabled;
+
+            ToggleTemplateMenuItems(isEnabled);
         }
 
         void InitializeAppState()
@@ -353,22 +378,25 @@ namespace Tricycle.UI.Windows
             return result;
         }
 
-        void OnBusyChange()
+        void OnAppStateChanged()
         {
-            _openFileItem.IsEnabled = !_appManager.IsBusy;
-            _optionsItem.IsEnabled = !_appManager.IsBusy;
-            _manageTemplatesItem.IsEnabled = !_appManager.IsBusy;
-            _previewItem.IsEnabled = !_appManager.IsBusy && _appManager.IsValidSourceSelected;
+            if (_openFileItem == null)
+            {
+                return;
+            }
 
-            ToggleTemplateMenuItems(_previewItem.IsEnabled);
+            bool isAppAvailable = !_appManager.IsBusy && !_appManager.IsModalOpen;
+
+            _openFileItem.IsEnabled = isAppAvailable;
+            _optionsItem.IsEnabled = isAppAvailable;
+            _manageTemplatesItem.IsEnabled = isAppAvailable;
+
+            UpdateTemplateMenuItems();
         }
 
         void OnSourceSelected(bool isValid)
         {
-            _previewItem.IsEnabled = isValid && !_appManager.IsBusy;
-            _saveTemplateItem.IsEnabled = _previewItem.IsEnabled;
-
-            ToggleTemplateMenuItems(_previewItem.IsEnabled);
+            UpdateTemplateMenuItems();
         }
 
         void OnOpenFileClick(object sender, RoutedEventArgs e)
